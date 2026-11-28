@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added MCP `2026-07-28`, the stateless revision. Pi still starts every connection with `initialize`, so existing servers work as before. Servers that reject `initialize` are spoken to with `2026-07-28`, and their tool list changes are followed with `subscriptions/listen`; a stdio server that exits or refuses `server/discover` after rejecting `initialize` is started once more. `"protocol": "2026-07-28"` in `mcp.json` uses it with servers that speak both revisions. See [Protocol versions](docs/mcp.md#protocol-versions). Based on [#12479](https://github.com/earendil-works/pi/pull/12479) by [@dmmulroy](https://github.com/dmmulroy) ([#10416](https://github.com/earendil-works/pi/issues/10416))
+
 ### Fixed
 
 - Fixed memory distill and fold jobs holding forever on models without the requested thinking level: a session model that does not support `low` blocked the dispatch review with "Unsupported thinking level for selected model", a block that carries no review id, so the held job could never be released; the dispatch now clamps the thinking preference to the model's supported levels (for example `off` for non-reasoning local models) before the review
