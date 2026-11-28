@@ -2,13 +2,9 @@
 
 ## [Unreleased]
 
-### Added
-
-- Added `formatProgramResume()`, `formatProgramResumeClear()`, and `takeProgramResumeToken()` for the [Program Resume Protocol (OSC 7577)](https://www.superlogical.com/rex/docs/build/program-resume), which tells the terminal how to resume a program after the terminal restarts
-- Added protected `Editor.confirmAutocomplete()` so subclasses can apply the selected autocomplete suggestion the way `tui.select.confirm` does
-
 ### Fixed
 
+- Fixed the TUI rendering without colors under GNU screen when an inherited `COLORTERM` advertised truecolor: screen drops 24-bit color unless its `truecolor` option is on, so Pi now uses 256 colors there unless `PI_TRUE_COLOR=1` or `terminal.trueColor` opts in ([#10618](https://github.com/earendil-works/pi/issues/10618), fix by [@dsanchezt22](https://github.com/dsanchezt22) in [dsanchezt22/pi#2](https://github.com/dsanchezt22/pi/pull/2))
 - Fixed `SettingsList` hint hardcoding Enter and Esc instead of naming the configured `tui.select.confirm` and `tui.select.cancel` keys
 - Fixed Kitty images disappearing in Konsole in both regular and fullscreen mode: `allocateImageId()` now returns IDs that fit a signed 32-bit integer, which Konsole requires ([#12548](https://github.com/earendil-works/pi/issues/12548))
 - Fixed regular mode clearing the screen and scrollback whenever an appended Kitty image reached past the bottom of the screen ([#12548](https://github.com/earendil-works/pi/issues/12548))
@@ -20,8 +16,10 @@
 - Fixed `StdinBuffer` rescanning the whole bracketed paste for its end marker on every chunk, which made large pastes take time quadratic in their size ([#12224](https://github.com/earendil-works/pi/issues/12224))
 - Fixed `SettingsList` with `enableSearch` moving the selection back to the first entry when Left, Right, Home or End moved the cursor in the search field without changing the query ([#12245](https://github.com/earendil-works/pi/issues/12245))
 
-### Breaking Changes
+### Added
 
+- Added `formatProgramResume()`, `formatProgramResumeClear()`, and `takeProgramResumeToken()` for the [Program Resume Protocol (OSC 7577)](https://www.superlogical.com/rex/docs/build/program-resume), which tells the terminal how to resume a program after the terminal restarts
+- Added protected `Editor.confirmAutocomplete()` so subclasses can apply the selected autocomplete suggestion the way `tui.select.confirm` does
 
 ## [1.13.1] - 2026-11-21
 
