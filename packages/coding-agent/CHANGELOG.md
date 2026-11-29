@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Fixed memory distill and fold jobs holding forever on models without the requested thinking level: a session model that does not support `low` blocked the dispatch review with "Unsupported thinking level for selected model", a block that carries no review id, so the held job could never be released; the dispatch now clamps the thinking preference to the model's supported levels (for example `off` for non-reasoning local models) before the review
 - Fixed `ask_user` arrow keys inserting literal escape text (`[A`, `[B`, `[C`, `[D`) into the free-text draft instead of moving the cursor: selection and control keys now run before printable text handling, and the free-text row has a real cursor (Left/Right move it, typing inserts at it, backspace deletes before it); the draft also survives moving back to the choices
 
 ## [1.13.1] - 2026-11-21
