@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Fixed memory distill and fold jobs holding forever on models without the requested thinking level: a session model that does not support `low` blocked the dispatch review with "Unsupported thinking level for selected model", a block that carries no review id, so the held job could never be released; the dispatch now clamps the thinking preference to the model's supported levels (for example `off` for non-reasoning local models) before the review
 - Fixed `ask_user` arrow keys inserting literal escape text (`[A`, `[B`, `[C`, `[D`) into the free-text draft instead of moving the cursor: selection and control keys now run before printable text handling, and the free-text row has a real cursor (Left/Right move it, typing inserts at it, backspace deletes before it); the draft also survives moving back to the choices
 - Fixed WSL detection in terminals that start the shell without the WSL environment variables (for example from a systemd user service): the Windows keybinding defaults (`alt+v` image paste, `ctrl+q` follow-up) and the footer's branch polling for repos under `/mnt/<drive>` now apply there too, because all WSL checks share one detection that falls back to `/proc/version`.
 - Fixed HTML export dropping the `$` from the session cost and altering the embedded highlight.js, because `$$` and `$&` in inserted files were expanded as replacement patterns ([#12608](https://github.com/earendil-works/pi/issues/12608), [#12609](https://github.com/earendil-works/pi/pull/12609) by [@acmerfight](https://github.com/acmerfight))

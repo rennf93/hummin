@@ -67,7 +67,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, appendFileS
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { Type } from "typebox";
-import type { Api, Model } from "@earendil-works/pi-ai";
+import { getSupportedThinkingLevels, type Api, type Model } from "@earendil-works/pi-ai";
 import {
 	emitTelemetryEvent,
 	getAgentDir,
@@ -152,8 +152,32 @@ type MemoryDispatchContext = {
 
 function prepareMemoryDispatch(input: Parameters<typeof prepareChildDispatch>[0], ctx: MemoryDispatchContext): ReturnType<typeof prepareChildDispatch> {
 	// Memory distill/fold are background hygiene, so the review wait is held to
-	// the engine's dispatch timeout and fails open on timeout.
-	return (ctx.dispatch ?? prepareChildDispatch)(input, ctx, { agentDir: ctx.agentDir ?? agentDir(), sys1TimeoutMs: resolveDecisionEngine().dispatchTimeoutMs });
+	// the engine's dispatch timeout and fails open on timeout. A thinking level
+	// the target model does not support would block the dispatch with no review
+	// id to resolve (the block precedes receipt creation), stranding the job
+	// until it ages out; the preference is clamped to the model's supported
+	// levels first. Models missing from the registry dispatch unchanged - the
+	// gate still reports them.
+	return (ctx.dispatch ?? prepareChildDispatch)(clampMemoryThinking(input, ctx), ctx, { agentDir: ctx.agentDir ?? agentDir(), sys1TimeoutMs: resolveDecisionEngine().dispatchTimeoutMs });
+}
+
+/** Clamp the dispatch's preferred thinking level to what the target model
+ * supports, mirroring resolveChildModel's lookup ("fast" default included) and
+ * prepareChildDispatch's own levels computation, so the clamped level is one
+ * the gate will accept. */
+function clampMemoryThinking(input: Parameters<typeof prepareChildDispatch>[0], ctx: MemoryDispatchContext): Parameters<typeof prepareChildDispatch>[0] {
+	if (!input.thinking) return input;
+	const value = input.model?.trim() || "fast";
+	const slash = value.indexOf("/");
+	const models = ctx.modelRegistry.getAvailable();
+	const model = slash > 0
+		? models.find((entry) => entry.provider === value.slice(0, slash) && entry.id === value.slice(slash + 1))
+		: models.find((entry) => entry.provider === "zai" && entry.id === "glm-5.3-flash");
+	if (!model) return input;
+	const levels = ("thinkingLevels" in model && model.thinkingLevels ? model.thinkingLevels : getSupportedThinkingLevels(model as Model<Api>)) as readonly string[];
+	if (levels.includes(input.thinking)) return input;
+	const fallback = (levels.includes("off") ? "off" : levels[0]) as Parameters<typeof prepareChildDispatch>[0]["thinking"];
+	return fallback ? { ...input, thinking: fallback } : input;
 }
 
 /** Review-fingerprint prompt for distill dispatches (both fresh and held
