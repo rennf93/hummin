@@ -22,6 +22,7 @@
 - The workers component's worker base is minified (whitespace and syntax; names kept): each worker holds less source text (p3's measurements: about 0.4 MiB less per bare worker, more with bundled SDKs).
 - A commit runs a live query again only when it can change it: the store indexes every live read by the tables it uses, whoever owns it, and a commit's step skips the reads its writes cannot affect, by the columns an `update` assigns or by one keyed probe. `self.query` is rebuilt over this; a `put` of a row outside a window costs one more statement (the probe) than before.
 - A `more`'s request is asked of the window the list reads when it is called, and its page is read at that point among the queued writes: two calls with nothing queued between them load both pages in one load; a call after a queued commit reads its page after that commit ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
+- A `more`'s request is asked of the window the list reads when it is called, and its page is read at that point among the queued writes: two calls with nothing queued between them load both pages in one load; a call after a queued commit reads its page after that commit, also when an earlier commit runs the window; a failed page or list loads nothing more until the next commit or a new call ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
 
 ### Fixed
 
