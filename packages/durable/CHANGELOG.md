@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- `SqliteStorage`'s scans (conversations, entries, tasks, submissions, documents) bind their limit as Chord's `BOUND_LIMIT`, so SQLite no longer compiles them at every call ([ERNDL-1297](https://linear.app/earendil/issue/ERNDL-1297)).
 - Fixed `codemode` silently returning results based on truncated text from schema-less tools. The model now sees a warning without changing the script's return value ([#12594](https://github.com/earendil-works/pi/issues/12594))
 - Fixed `NodeExecutionEnv` on Windows not finding Git for Windows installed outside Program Files and running commands through the WSL launcher `System32\bash.exe` instead. It now asks the `git.exe` on `PATH` for its installation (`git var GIT_SHELL_PATH`, Git 2.47+) and uses its Git Bash before other `bash.exe` on `PATH` ([#12408](https://github.com/earendil-works/pi/issues/12408))
 - Fixed the Node environment's text line reader rescanning an incomplete line after every read, which made long lines take time quadratic in their length ([#12224](https://github.com/earendil-works/pi/issues/12224))
