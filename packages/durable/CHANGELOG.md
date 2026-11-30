@@ -5,6 +5,13 @@
 ### Breaking Changes
 
 - `FileSystem` has a required `flushDir(path, context)`: it flushes one directory's list of names to disk, so a file created or renamed in it (the rename of a temporary file into place, a new sidecar) survives a power loss or an OS crash; `flushFile` flushes a file's content only. Migration: implement `flushDir` on every `FileSystem`. On POSIX, open the directory read-only with `O_DIRECTORY` and fsync it; on Windows, open it with write access and flush it (CI showed this succeeds; whether a rename then survives a power loss cannot be tested there). Fail a path that is no directory with `not_directory`. A `JsonlStorage` with `fsync: true` over a pi-env `RemoteExecutionEnv` needs a daemon with `flushDir`: with an older one its open fails with `not_supported` ([#12683](https://github.com/earendil-works/pi/issues/12683)).
+- Tool parks are tagged: `{ kind: "sleep", checkpoint?, until?, signals? }` and `{ kind: "wait", checkpoint?, on, policy }`, flat, in place of `{ sleep: { ... } }` and `{ wait: { ... } }`; a result has no `kind`. An object with another `kind` is an invalid park. Migration: return `{ kind: "sleep", ...sleep }` or `{ kind: "wait", ...wait }`, and tell a park from a result by `returned.kind`.
+- `Wrap` is tagged: `{ kind: "tool", tool, wrap }` or `{ kind: "section", section, wrap }`. Migration: build wraps with `wrapTool()` and `wrapSection()`, or add the `kind`; read the target after checking `wrap.kind`.
+- `onYield` hook results are tagged: `{ kind: "continue", continue }` or `{ kind: "tasks", tasks }`. Migration: add the `kind`. A task's `YieldDecision` (`{ continue? }`) is unchanged.
+- `beforeCompact` hook results are tagged: `{ kind: "decline" }` or `{ kind: "summary", summary }`, in place of `{ decline: true }` and `{ summary }`. Migration: return the tagged forms.
+- `Conversation.submit(tx, draft)` and `ConversationHandle.submit(tx, draft)` are `admit(tx, draft)`; `submit(draft, context)` is unchanged. Migration: rename the transaction form's calls to `admit`.
+- `SignalState` is tagged: `{ kind: "value", value }` or `{ kind: "expired" }`, in place of `{ value }` and `{ expired: true }`. Migration: test `state?.kind === "value"` or `state.kind === "expired"` instead of `"value" in state`. Stored signal memos keep their shape.
+- `CommitResult` (`Storage.commit()`) is tagged: `{ kind: "stored", stored }` or `{ kind: "refused", stored, refused }`. Migration: a custom Storage returns the tagged forms; a caller reads `refused` after checking `result.kind === "refused"`.
 
 ### Fixed
 
@@ -14,19 +21,7 @@
 - Fixed `codemode` silently returning results based on truncated text from schema-less tools. The model now sees a warning without changing the script's return value ([#12594](https://github.com/earendil-works/pi/issues/12594))
 - Fixed `NodeExecutionEnv` on Windows not finding Git for Windows installed outside Program Files and running commands through the WSL launcher `System32\bash.exe` instead. It now asks the `git.exe` on `PATH` for its installation (`git var GIT_SHELL_PATH`, Git 2.47+) and uses its Git Bash before other `bash.exe` on `PATH` ([#12408](https://github.com/earendil-works/pi/issues/12408))
 - Fixed the Node environment's text line reader rescanning an incomplete line after every read, which made long lines take time quadratic in their length ([#12224](https://github.com/earendil-works/pi/issues/12224))
-
-### Breaking Changes
-
-- Tool parks are tagged: `{ kind: "sleep", checkpoint?, until?, signals? }` and `{ kind: "wait", checkpoint?, on, policy }`, flat, in place of `{ sleep: { ... } }` and `{ wait: { ... } }`; a result has no `kind`. An object with another `kind` is an invalid park. Migration: return `{ kind: "sleep", ...sleep }` or `{ kind: "wait", ...wait }`, and tell a park from a result by `returned.kind`.
-- `Wrap` is tagged: `{ kind: "tool", tool, wrap }` or `{ kind: "section", section, wrap }`. Migration: build wraps with `wrapTool()` and `wrapSection()`, or add the `kind`; read the target after checking `wrap.kind`.
-- `onYield` hook results are tagged: `{ kind: "continue", continue }` or `{ kind: "tasks", tasks }`. Migration: add the `kind`. A task's `YieldDecision` (`{ continue? }`) is unchanged.
-- `beforeCompact` hook results are tagged: `{ kind: "decline" }` or `{ kind: "summary", summary }`, in place of `{ decline: true }` and `{ summary }`. Migration: return the tagged forms.
-- `Conversation.submit(tx, draft)` and `ConversationHandle.submit(tx, draft)` are `admit(tx, draft)`; `submit(draft, context)` is unchanged. Migration: rename the transaction form's calls to `admit`.
-- `SignalState` is tagged: `{ kind: "value", value }` or `{ kind: "expired" }`, in place of `{ value }` and `{ expired: true }`. Migration: test `state?.kind === "value"` or `state.kind === "expired"` instead of `"value" in state`. Stored signal memos keep their shape.
-- `CommitResult` (`Storage.commit()`) is tagged: `{ kind: "stored", stored }` or `{ kind: "refused", stored, refused }`. Migration: a custom Storage returns the tagged forms; a caller reads `refused` after checking `result.kind === "refused"`.
-
-### Added
-
+- Fixed `NodeExecutionEnv` shell commands running only partly, with exit code 0, under Git Bash on Windows when longer than about 8 KB or made of newline-separated words without spaces; commands now reach bash in an environment variable ([#12340](https://github.com/earendil-works/pi/issues/12340))
 
 ## [1.13.1] - 2026-11-21
 
