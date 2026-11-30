@@ -5,11 +5,13 @@
 ### Breaking Changes
 
 - `SessionManager.open(path)` without `sessionDir` now creates new sessions (`/new`, `/fork`, `/clone`) in the default directory of the session's cwd instead of the opened file's folder. Pass the folder as `sessionDir` to keep the old behavior. `usesDefaultSessionDir()` now says whether a custom session directory was given, rather than comparing folders
+- Removed telemetry reporting from pi for new installs and updates (`/api/report-install`), the `enableInstallTelemetry` setting (`SettingsManager.getEnableInstallTelemetry()` / `setEnableInstallTelemetry()`), and `PI_TELEMETRY`
+- Unlike upstream, hummin keeps opt-in install telemetry: the `enableInstallTelemetry` setting, `PI_TELEMETRY`, and the anonymous version ping after changelog-detected updates stay. Upstream removed all of these in v1.7.0; hummin's default and the `/privacy` surface are unchanged
+- Replaced the `showCacheMissNotices` setting with one setting per transcript notice: `notices.cacheMisses`, `notices.cacheWarming`, `notices.compactionCosts`, and `notices.reasoningDrops`, configured under Notices in `/settings`. An existing `showCacheMissNotices` value is migrated to all four. `SettingsManager.getShowCacheMissNotices()` and `setShowCacheMissNotices()` are removed; use `getNotices()` and `setNotice()` instead
 
 ### Added
 
 - Added `SessionManager.getCustomSessionDir()`, the custom session directory (`--session-dir`, `PI_CODING_AGENT_SESSION_DIR` or the `sessionDir` setting), or `undefined` for default storage
-
 - Added MCP `2026-07-28`, the stateless revision. Pi still starts every connection with `initialize`, so existing servers work as before. Servers that reject `initialize` are spoken to with `2026-07-28`, and their tool list changes are followed with `subscriptions/listen`; a stdio server that exits or refuses `server/discover` after rejecting `initialize` is started once more. `"protocol": "2026-07-28"` in `mcp.json` uses it with servers that speak both revisions. See [Protocol versions](docs/mcp.md#protocol-versions). Based on [#12479](https://github.com/earendil-works/pi/pull/12479) by [@dmmulroy](https://github.com/dmmulroy) ([#10416](https://github.com/earendil-works/pi/issues/10416))
 - Added program resume through the [Program Resume Protocol (OSC 7577)](https://www.superlogical.com/rex/docs/build/program-resume): in terminals that set `OSC7577_TOKEN`, interactive mode reports `pi --session <id>` for the current session, so the terminal can bring it back after it restarts. Pi removes the token from the environment of every process it starts. See [Terminal setup](docs/terminal-setup.md#program-resume)
 - Added optional `{ aspectRatio, size }` as the third argument to codemode `models.generateImages()`
@@ -35,6 +37,7 @@
 - Fixed `ask_user` arrow keys inserting literal escape text (`[A`, `[B`, `[C`, `[D`) into the free-text draft instead of moving the cursor: selection and control keys now run before printable text handling, and the free-text row has a real cursor (Left/Right move it, typing inserts at it, backspace deletes before it); the draft also survives moving back to the choices
 - Fixed `/tree` branch summaries leaving out the selected user or custom message, which leaves the context and goes back to the editor, so the summary never said what the abandoned branch was asked to do. `session_before_tree` handlers now get that message in `preparation.entriesToSummarize`, and `preparation.commonAncestorId` is its parent ([#12576](https://github.com/earendil-works/pi/issues/12576), [#12577](https://github.com/earendil-works/pi/pull/12577) by [@acmerfight](https://github.com/acmerfight))
 - Fixed selecting a user or custom message that is the current leaf in `/tree` doing nothing; it now moves to the message's parent and puts its text in the editor, like any other user message
+- Fixed pi exiting immediately when its terminal goes away without SIGHUP, such as a Windows console host that exits, without saving the aborted turn or emitting `session_shutdown`. pi now runs the same session cleanup as for SIGHUP, without writing to the terminal, and exits with 129 after at most 5 seconds. The next start shows why pi exited, for example `pi exited on ... because its terminal went away (write EPIPE)`. An uncaught `EPIPE` or `EIO` that does not come from the terminal, such as a write to an exited child process, is now reported as a crash instead of exiting silently ([#12317](https://github.com/earendil-works/pi/issues/12317))
 - Fixed `/llama` "Download model" downloading the typed text instead of the highlighted result when the query looked like `owner/repository` and the user had moved the selection with the arrow keys ([#12465](https://github.com/earendil-works/pi/issues/12465))
 - Fixed key hints that named the wrong keybinding or a hardcoded key: the extension editor and session rename now name `tui.input.submit`, `/hotkeys` names `tui.select.cancel` for cancelling autocomplete, and the settings submenu, `/config` selector, session selector and fullscreen copy setting follow remapped keys
 - Fixed a console Ctrl+Break on Windows ending pi without restoring the terminal, which left the shell in the alternate screen with mouse reports typed into the prompt. A child process in the same console can send Ctrl+Break too. pi now shuts down normally on it ([#12133](https://github.com/earendil-works/pi/issues/12133))
@@ -100,12 +103,6 @@
 - **One setting per transcript notice**: cache misses, cache warming, compaction costs, and reasoning drops each have their own setting under Notices in `/settings`. See [Model and thinking](docs/settings.md#model-and-thinking).
 - **Dialog status kind for extensions**: `ctx.ui.select()`, `ctx.ui.confirm()`, and `ctx.ui.input()` accept `blockedKind`, so terminals with program status can show a dialog as a permission request, question, or login. See [Program Status Kind](docs/extensions.md#program-status-kind).
 - **GPT-6.2 Astra and GPT-6.2 Sol**: both models are available on the `openai`, `azure`, and `openai-codex` providers, and GPT-6.2 Sol is now the default model for all three. See [Providers](docs/providers.md).
-
-### Breaking Changes
-
-- Removed telemetry reporting from pi for new installs and updates (`/api/report-install`), the `enableInstallTelemetry` setting (`SettingsManager.getEnableInstallTelemetry()` / `setEnableInstallTelemetry()`), and `PI_TELEMETRY`
-- Unlike upstream, hummin keeps opt-in install telemetry: the `enableInstallTelemetry` setting, `PI_TELEMETRY`, and the anonymous version ping after changelog-detected updates stay. Upstream removed all of these in v1.7.0; hummin's default and the `/privacy` surface are unchanged
-- Replaced the `showCacheMissNotices` setting with one setting per transcript notice: `notices.cacheMisses`, `notices.cacheWarming`, `notices.compactionCosts`, and `notices.reasoningDrops`, configured under Notices in `/settings`. An existing `showCacheMissNotices` value is migrated to all four. `SettingsManager.getShowCacheMissNotices()` and `setShowCacheMissNotices()` are removed; use `getNotices()` and `setNotice()` instead
 
 ### Changed
 
