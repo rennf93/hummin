@@ -405,14 +405,14 @@ describe("routes and wraps failing", () => {
 
 describe("reloads and close", () => {
 	it("a reload swapping a route leaves a running request on the old router; the next uses the new one", async () => {
-		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
+		const runs = Promise.withResolvers<void>();
 		const old = contributing({
 			routes: {
 				"GET /v": {
 					public: true,
 					handler: async () => {
-						entered.resolve();
+						runs.resolve();
 						await gate.promise;
 						return { kind: "html", body: "old" };
 					},
@@ -421,7 +421,8 @@ describe("reloads and close", () => {
 		});
 		const server = await served({ "@app/v": old });
 		const running = send(server.port, "GET", "/v");
-		await entered.promise;
+		// Running on the old router before the reload: a fixed wait can lose that race on a slow machine.
+		await runs.promise;
 		const next = contributing({
 			routes: { "GET /v": { public: true, handler: async () => ({ kind: "html", body: "new" }) } },
 		});
@@ -433,8 +434,11 @@ describe("reloads and close", () => {
 	});
 
 	it("close refuses new requests (503), waits for running ones up to closeTimeout, then seals them (503)", async () => {
-		const quickRunning = Promise.withResolvers<void>();
-		const stuckRunning = Promise.withResolvers<AbortSignal | undefined>();
+		let sealed: AbortSignal | undefined;
+		// Both routes running before close begins: a fixed wait lost the race on a slow CI runner (459edb38d), where
+		// /stuck arrived after close began, was refused at once and never ran.
+		const quickRuns = Promise.withResolvers<void>();
+		const stuckRuns = Promise.withResolvers<void>();
 		const server = await served(
 			{
 				"@app/slow": contributing({
@@ -442,7 +446,7 @@ describe("reloads and close", () => {
 						"GET /quick": {
 							public: true,
 							handler: async () => {
-								quickRunning.resolve();
+								quickRuns.resolve();
 								await new Promise((resolve) => setTimeout(resolve, 30));
 								return { kind: "html", body: "done" };
 							},
@@ -450,7 +454,8 @@ describe("reloads and close", () => {
 						"GET /stuck": {
 							public: true,
 							handler: async (_request, ctx: Ctx) => {
-								stuckRunning.resolve(ctx.abortSignal);
+								sealed = ctx.abortSignal;
+								stuckRuns.resolve();
 								return new Promise(() => {});
 							},
 						},
@@ -461,8 +466,7 @@ describe("reloads and close", () => {
 		);
 		const quick = send(server.port, "GET", "/quick");
 		const stuck = send(server.port, "GET", "/stuck");
-		// Running, not only sent: a request reaching the server after close is refused, so a fixed wait raced the sockets.
-		const [, sealed] = await Promise.all([quickRunning.promise, stuckRunning.promise]);
+		await Promise.all([quickRuns.promise, stuckRuns.promise]);
 		const closing = server.http.close(context);
 		expect((await server.http.fetch(loopback("/quick"), LOOPBACK)).status).toBe(503);
 		expect((await quick).body.toString()).toBe("done");
