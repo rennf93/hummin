@@ -14,12 +14,8 @@ import {
 	McpSessionExpiredError,
 } from "@earendil-works/pi-mcp";
 import { createInMemoryTransportPair, type InMemoryTransport } from "@earendil-works/pi-mcp/testing";
-<<<<<<< HEAD
-import { afterEach, describe, expect, it } from "vitest";
-import { CONFIG_DIR_NAME } from "../src/config.ts";
-=======
 import { afterEach, describe, expect, it, vi } from "vitest";
->>>>>>> 981a5ee96 (feat(mcp): Mcp 2026 07 28 Support (#12652))
+import { CONFIG_DIR_NAME } from "../src/config.ts";
 import { InMemoryAuthStorageBackend } from "../src/core/auth-storage.ts";
 import {
 	addMcpServerConfig,

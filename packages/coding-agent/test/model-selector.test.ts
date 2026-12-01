@@ -160,7 +160,7 @@ describe("model selector", () => {
 
 		selector.handleInput("-");
 		selector.handleInput("2");
-		expect(selector.getSearchInput().getValue()).toBe("alpha-2");
+		expect(selector.getSearchInput()?.getValue()).toBe("alpha-2");
 
 		selector.handleInput("\r");
 		expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "alpha-2" }));

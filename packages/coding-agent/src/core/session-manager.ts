@@ -1106,6 +1106,7 @@ export class SessionManager {
 			// normal termination before the first assistant message lost the
 			// session entirely. _persist() later truncates and rewrites the full
 			// entry list, so no duplicate header occurs.
+			mkdirSync(dirname(this.sessionFile), { recursive: true });
 			writeFileSync(this.sessionFile, `${JSON.stringify(header)}\n`, { flag: "wx" });
 		}
 		return this.sessionFile;
@@ -1790,6 +1791,7 @@ export class SessionManager {
 				this._rewriteFile();
 				this.flushed = true;
 			} else {
+				mkdirSync(dirname(this.sessionFile), { recursive: true });
 				writeFileSync(this.sessionFile, `${JSON.stringify(header)}\n`, { flag: "wx" });
 				this.flushed = false;
 			}

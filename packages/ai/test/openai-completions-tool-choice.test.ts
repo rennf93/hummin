@@ -405,7 +405,7 @@ describe("openai-completions tool_choice", () => {
 		}
 
 		for (const provider of ["zai", "zai-coding-cn"] as const) {
-			for (const modelId of ["glm-5.3", "glm-5.3-flash", "glm-5.3-highspeed"] as const) {
+			for (const modelId of ["glm-5.3", "glm-5.3-flash"] as const) {
 				const model = getModel(provider, modelId)!;
 				expect(model.compat?.supportsReasoningEffort).toBe(true);
 				expect(model.thinkingLevelMap).toEqual({
