@@ -33,11 +33,11 @@ const stageDir = join(repoRoot, ".artifacts", "hummin-cli");
 
 // Fork-internal workspace versions are not published to npm; extension loading
 // and the bundle resolve the published upstream release instead. Kept equal to
-// the upstream release the fork sources were merged from (1.3.0 as of 2026-10-16;
+// the upstream release the fork sources were merged from (1.7.0 as of 2026-12-01;
 // ^0.87.1 broke hummin-cli@1.3.0 because the new pi-codemode/pi-mcp/pi-durable
 // deps have no 0.87.x versions on npm). Exact, not a range: a range lets fresh
 // installs pick up upstream releases the fork was never merged with or tested on.
-const UPSTREAM_VERSION = "1.5.2";
+const UPSTREAM_VERSION = "1.7.0";
 if (!/^\d+\.\d+\.\d+$/.test(UPSTREAM_VERSION)) throw new Error(`UPSTREAM_VERSION must be exact: ${UPSTREAM_VERSION}`);
 
 // Staged relative path -> source relative path inside packages/coding-agent (or repo root when absolute).

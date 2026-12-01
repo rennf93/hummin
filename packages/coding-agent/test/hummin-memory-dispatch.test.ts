@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import { afterEach, expect, test } from "vitest";
 import humminMemory, {
 	enqueueDistill,
@@ -36,12 +37,14 @@ function tempDir(prefix: string): string {
 function context(action: "allow" | "block") {
 	let calls = 0;
 	const prompts: string[] = [];
+	const thinkings: (string | undefined)[] = [];
 	const messages: string[] = [];
 	return {
 		modelRegistry: { getAvailable: () => [] },
-		dispatch: async (input: { prompt: string }) => {
+		dispatch: async (input: { prompt: string; thinking?: string }) => {
 			calls++;
 			prompts.push(input.prompt);
+			thinkings.push(input.thinking);
 			return {
 				action,
 				reviewId: "review-memory-1",
@@ -59,6 +62,7 @@ function context(action: "allow" | "block") {
 		},
 		calls: () => calls,
 		prompts,
+		thinkings,
 		messages,
 		ui: { notify: (message: string) => messages.push(message) },
 	};
@@ -89,6 +93,43 @@ test("distillation holds persist a held job without spawning, then use the appro
 	expect(job.sessionFile).toBe(session);
 	expect(held.messages[0]).toContain("memory distillation held for dispatch review review-memory-1");
 	expect(held.calls()).toBe(1);
+});
+
+// Regression: a session model without a "low" thinking level used to hold
+// every distill/fold with "Unsupported thinking level for selected model", a
+// block that carries no review id, so the job could never be released.
+test("memory dispatch clamps an unsupported thinking level to the target model's levels", async () => {
+	const memory = tempDir("hummin-memory-clamp-");
+	process.env.HUMMIN_MEMORY_DIR = memory;
+	const session = join(memory, "session.jsonl");
+	writeFileSync(
+		session,
+		`${JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: "x".repeat(180) }] } })}\n`,
+	);
+	// Non-reasoning target model: the "low" preference degrades to the model's
+	// supported level and the dispatch proceeds (held only by the stubbed
+	// review, which sees the clamped level).
+	const clamped = context("block");
+	await enqueueDistill(session, "/tmp/project", false, {
+		...clamped,
+		modelRegistry: {
+			getAvailable: () => [{ provider: "zai", id: "glm-5.3-flash", reasoning: false } as unknown as Model<Api>],
+		},
+		agentDir: tempDir("hummin-memory-reviews-"),
+	});
+	expect(clamped.calls()).toBe(1);
+	expect(clamped.thinkings[0]).toBe("off");
+	// A model that supports "low" keeps the preference unchanged.
+	const unchanged = context("block");
+	await enqueueDistill(session, "/tmp/project", false, {
+		...unchanged,
+		modelRegistry: {
+			getAvailable: () => [{ provider: "zai", id: "glm-5.3-flash", reasoning: true } as unknown as Model<Api>],
+		},
+		agentDir: tempDir("hummin-memory-reviews-"),
+	});
+	expect(unchanged.calls()).toBe(1);
+	expect(unchanged.thinkings[0]).toBe("low");
 });
 
 function writeHeldJob(memory: string, overrides: Record<string, unknown> = {}): string {

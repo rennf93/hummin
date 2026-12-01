@@ -104,7 +104,7 @@ describe("AgentSession auto compact prompt", () => {
 	}
 
 	it("auto-compacts the prompt and tools for a model at the context window threshold", async () => {
-		const largeModel = getModel("anthropic", "claude-sonnet-4-5")!;
+		const largeModel = getModel("anthropic", "claude-sonnet-5-5")!;
 		const smallModel = { ...largeModel, contextWindow: AUTO_COMPACT_CONTEXT_WINDOW };
 		const { session } = await createSession(smallModel);
 
@@ -121,7 +121,7 @@ describe("AgentSession auto compact prompt", () => {
 	});
 
 	it("keeps full prompts and tools for a larger-context model", async () => {
-		const largeModel = getModel("anthropic", "claude-sonnet-4-5")!;
+		const largeModel = getModel("anthropic", "claude-sonnet-5-5")!;
 		expect(largeModel.contextWindow).toBeGreaterThan(AUTO_COMPACT_CONTEXT_WINDOW);
 		const { session } = await createSession(largeModel);
 
@@ -132,7 +132,7 @@ describe("AgentSession auto compact prompt", () => {
 
 	it("HUMMIN_COMPACT_PROMPT_AUTO=0 disables the automatic behavior", async () => {
 		process.env.HUMMIN_COMPACT_PROMPT_AUTO = "0";
-		const largeModel = getModel("anthropic", "claude-sonnet-4-5")!;
+		const largeModel = getModel("anthropic", "claude-sonnet-5-5")!;
 		const smallModel = { ...largeModel, contextWindow: AUTO_COMPACT_CONTEXT_WINDOW };
 		const { session } = await createSession(smallModel);
 
@@ -141,7 +141,7 @@ describe("AgentSession auto compact prompt", () => {
 	});
 
 	it("explicit compactPrompt: true still wins for a large-context model", async () => {
-		const largeModel = getModel("anthropic", "claude-sonnet-4-5")!;
+		const largeModel = getModel("anthropic", "claude-sonnet-5-5")!;
 		const { session } = await createSession(largeModel, { compactPrompt: true });
 
 		expect(session.systemPrompt).toContain(COMPACT_DOCS_MARKER);
@@ -150,7 +150,7 @@ describe("AgentSession auto compact prompt", () => {
 	});
 
 	it("switching to a small-context model mid-session flips prompt mode on the next turn", async () => {
-		const largeModel = getModel("anthropic", "claude-sonnet-4-5")!;
+		const largeModel = getModel("anthropic", "claude-sonnet-5-5")!;
 		const smallModel = { ...largeModel, contextWindow: AUTO_COMPACT_CONTEXT_WINDOW };
 		const { session } = await createSession(largeModel);
 
