@@ -2283,6 +2283,8 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			"VALUE_NEW_WORKER",
 		]);
 		expect(plugins.state.value.dirty).toEqual(["@b/reader"]);
+		// hummin fork: on macOS the real event of the worker.ts write can land after the apply below and re-dirty it.
+		await settleFileEvents();
 		await plugins.apply(steps, context);
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
