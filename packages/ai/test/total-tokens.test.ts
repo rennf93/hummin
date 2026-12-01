@@ -779,7 +779,7 @@ describe("totalTokens field", () => {
 		);
 
 		it(
-			"google/gemini-2.5-flash - should return totalTokens equal to sum of components",
+			"google/gemini-3.8-flash - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
 			async () => {
 				const llm = getModel("openrouter", "google/gemini-3.8-flash");
