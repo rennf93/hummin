@@ -118,7 +118,7 @@ describe.skip("remote catalog provider", () => {
 							type: "image",
 							id: "flux",
 							name: "FLUX",
-							api: "openrouter-images",
+							api: "openrouter-chat-images",
 							provider: "test-provider",
 							baseUrl: "https://example.test/v1",
 							input: ["text"],
@@ -372,11 +372,11 @@ describe.skip("remote catalog provider", () => {
 });
 
 describe("personalized catalog provider", () => {
-	const imageModel: ImageModel<"openrouter-images"> = {
+	const imageModel: ImageModel<"openrouter-chat-images"> = {
 		type: "image",
 		id: "image",
 		name: "image",
-		api: "openrouter-images",
+		api: "openrouter-chat-images",
 		provider: "test-provider",
 		baseUrl: "https://example.test/v1",
 		input: ["text"],
