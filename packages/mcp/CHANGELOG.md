@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Updated `cross-spawn` to 7.1.0 (command injection on Windows when spawning batch files)
 - Fixed requests to servers that echo request IDs as strings (`"1"` for `1`) timing out instead of matching the response ([#12205](https://github.com/earendil-works/pi/issues/12205))
 - Fixed Streamable HTTP SSE events that arrive in many chunks taking time quadratic in their size, which blocked the event loop for seconds on multi-MiB tool results ([#12224](https://github.com/earendil-works/pi/issues/12224))
 
