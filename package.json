@@ -77,6 +77,7 @@
 	"version": "1.0.0",
 	"overrides": {
 		"protobufjs": "7.6.6",
+		"ws": "8.23.0",
 		"zod": "4.6.7"
 	}
 }
