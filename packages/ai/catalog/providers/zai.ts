@@ -1,12 +1,14 @@
 import type { Model } from "../../src/types.ts";
 import { defineProvider, modelsDevModels, type ProviderContext } from "../define.ts";
 import { getEffortThinkingLevelMap } from "../reasoning.ts";
-import { modelsDevChatModels, modelsDevCost } from "../sources/models-dev.ts";
+import { modelsDevCost, modelsDevModelsOfType } from "../sources/models-dev.ts";
 
 /** The Z.AI coding plans. The international and China plans list the same models. */
 export function zaiCodingPlanModels(ctx: ProviderContext, source: string, baseUrl: string) {
 	// Coding-plan entries carry plan prices; show the pay-as-you-go API rates.
-	const apiModels = new Map(modelsDevChatModels(ctx.sources.modelsDev, "zai").map((model) => [model.id, model]));
+	const apiModels = new Map(
+		modelsDevModelsOfType(ctx.sources.modelsDev, "zai", "chat").map((model) => [model.id, model]),
+	);
 	return modelsDevModels(ctx, source, {
 		api: "openai-completions",
 		baseUrl,
