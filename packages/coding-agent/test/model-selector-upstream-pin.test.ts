@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-const LAST_REVIEWED_UPSTREAM_SHA = "df0d88aac";
-const PINNED_SHA256 = "5a8566f0cba25e9a23d5236216ec1aaeaf952b290027ef8ec3d0b6f99b0a3c18";
+const LAST_REVIEWED_UPSTREAM_SHA = "93b64ba7fd";
+const PINNED_SHA256 = "98f3340383ed9899696c4d81097adce895387c3894189471c6940a2b8ed6c318";
 
 it("model-selector.ts still matches the reviewed upstream copy", () => {
 	const file = join(import.meta.dirname, "../src/modes/interactive/components/model-selector.ts");

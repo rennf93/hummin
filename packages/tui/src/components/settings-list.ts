@@ -39,6 +39,8 @@ export interface SettingsListOptions {
 	enableSearch?: boolean;
 	/** Extract the text matched by the search filter (defaults to the item label). */
 	searchText?: (item: SettingItem) => string;
+	/** Added to an item's search score (lower is better), see fuzzyFilter's getPenalty. */
+	searchPenalty?: (item: SettingItem) => number;
 	/** Custom hint line (defaults to the standard change/cancel hints). */
 	hint?: string;
 	/** Initial search query (requires enableSearch). */
@@ -389,7 +391,7 @@ export class SettingsList implements Component {
 
 	private applyFilter(query: string): void {
 		const textFn = this.options.searchText ?? ((item: SettingItem) => item.label);
-		const filtered = fuzzyFilter(this.items, query, textFn);
+		const filtered = fuzzyFilter(this.items, query, textFn, this.options.searchPenalty);
 		// Group headers only make sense in the unfiltered list.
 		this.filteredItems = query ? filtered.filter((item) => !item.heading) : filtered;
 		this.selectedIndex = 0;
