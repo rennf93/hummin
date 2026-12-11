@@ -3,11 +3,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { replaceScrollbarCell } from "./layout.ts";
 import type { Terminal } from "./terminal.ts";
-import { deleteKittyImage, isImageLine } from "./terminal-image.ts";
+import { deleteKittyImage, getMaxKittyImageRows, isImageLine } from "./terminal-image.ts";
 import {
 	type Component,
 	dispatchMouseEvent,
 	retargetMouseEvent,
+	SEGMENT_RESET,
 	type TUI,
 	TuiBase,
 	type TuiMouseButton,
@@ -152,6 +153,21 @@ function isTermuxSession(): boolean {
 	return Boolean(process.env.TERMUX_VERSION);
 }
 
+// Stands for a row whose terminal content is unknown: no rendered line equals it, so the next frame redraws the row.
+const REDRAW_LINE = "\x1b_pi:redraw\x07";
+
+/** The lines of a frame, ready for the terminal except for the SEGMENT_RESET written after each text line. */
+interface PreparedFrame {
+	/** Component output the lines were made from. */
+	rawLines: readonly string[];
+	lines: string[];
+	/** Rows below this index were made from their component line alone; prepareFrame() may reuse them. */
+	pureRows: number;
+	/** Rows whose line may hold a Kitty image. */
+	kittyRows: Set<number>;
+	cursorPos: { row: number; col: number } | null;
+}
+
 export interface TuiMainScreenRenderState {
 	previousLines: string[];
 	previousWidth: number;
@@ -166,6 +182,10 @@ export interface TuiMainScreenRenderState {
 export class TuiMainScreen extends TuiBase implements TUI {
 	readonly mode = "regular" as const;
 	private previousLines: string[] = [];
+	// The frame `previousLines` was made from; prepareFrame() reuses its rows.
+	private previousRawLines: readonly string[] = [];
+	private previousPureRows = 0;
+	private previousKittyRows: ReadonlySet<number> = new Set();
 	private previousKittyImageIds = new Set<number>();
 	private previousWidth = 0;
 	private previousHeight = 0;
@@ -216,7 +236,10 @@ export class TuiMainScreen extends TuiBase implements TUI {
 	}
 
 	restoreRenderState(state: TuiMainScreenRenderState): void {
-		this.previousLines = state.previousLines.map((line) => (isImageLine(line) ? "" : line));
+		this.previousLines = state.previousLines.map((line) => (isImageLine(line) ? REDRAW_LINE : line));
+		this.previousRawLines = [];
+		this.previousPureRows = 0;
+		this.previousKittyRows = new Set();
 		this.previousKittyImageIds = new Set();
 		this.previousWidth = state.previousWidth;
 		this.previousHeight = state.previousHeight;
@@ -229,6 +252,9 @@ export class TuiMainScreen extends TuiBase implements TUI {
 
 	protected override resetRenderState(): void {
 		this.previousLines = [];
+		this.previousRawLines = [];
+		this.previousPureRows = 0;
+		this.previousKittyRows = new Set();
 		this.previousWidth = -1;
 		this.previousHeight = -1;
 		this.cursorRow = 0;
@@ -456,10 +482,88 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		return { consume: true };
 	}
 
-	private collectKittyImageIds(lines: string[]): Set<number> {
+	/**
+	 * Render the components and make their lines ready for the terminal.
+	 *
+	 * Rows above the bottom screen depend only on their component line: overlays and the hardware
+	 * cursor work on the bottom screen. The exceptions, images an overlay hides and a change of the
+	 * hardware cursor setting, are handled below and in setShowHardwareCursor(). Components return the
+	 * same string objects while their output is unchanged, so a row above the screen whose line is the
+	 * same object as last frame takes last frame's result. A frame of a long transcript then does real
+	 * work only for changed lines and the bottom screen, and the diff compares the reused rows by identity.
+	 *
+	 * The SEGMENT_RESET ending each text line is written with it, not stored: most lines then need
+	 * no change and are kept as the components' own strings instead of a second copy.
+	 */
+	private prepareFrame(width: number, height: number): PreparedFrame {
+		const rawLines = this.render(width);
+		let pureRows = Math.max(0, rawLines.length - height);
+		const reuseEnd = Math.min(this.previousPureRows, pureRows);
+		let lines = new Array<string>(rawLines.length);
+		const kittyRows = new Set<number>();
+		for (let i = 0; i < rawLines.length; i++) {
+			const raw = rawLines[i]!;
+			if (i < reuseEnd && raw === this.previousRawLines[i]) {
+				lines[i] = this.previousLines[i]!;
+				if (this.previousKittyRows.has(i)) kittyRows.add(i);
+				continue;
+			}
+			// Resolve fake cursors before compositing so overlays and line slicing see plain SGR codes.
+			// Drop OSC 133 markers: the terminal reads 133;A as a new shell prompt, which ends program status (OSC 7501).
+			lines[i] = this.resolveFakeCursor(raw.replace(OSC133_ZONE_PREFIX, ""));
+			if (i < pureRows) lines[i] = this.prepareLine(lines[i]!, i, kittyRows);
+		}
+
+		// Composite overlays into the rendered lines (before differential compare)
+		if (this.hasOverlayEntries) {
+			const composited = this.compositeOverlays(lines, width, height);
+			// An overlay hides the images that reach into it, also those whose line is above the screen. Such a
+			// row is not pure this frame: prepare it again below (preparing is idempotent), so it is not reused.
+			for (let i = Math.max(0, pureRows - getMaxKittyImageRows()); i < pureRows; i++) {
+				if (composited[i] !== lines[i]) {
+					pureRows = i;
+					break;
+				}
+			}
+			lines = composited;
+		}
+
+		// Markers land on the bottom screen only, so rows above it stay pure.
+		this.paintScrollbarMarkers(lines, width, height);
+
+		// Extract cursor position before preparing the lines, which drops the markers
+		const cursorPos = this.extractCursorPosition(lines, height);
+
+		for (let i = pureRows; i < lines.length; i++) lines[i] = this.prepareLine(lines[i]!, i, kittyRows);
+		return { rawLines, lines, pureRows, kittyRows, cursorPos };
+	}
+
+	/** Prepare one line and note its row in `kittyRows` if it may hold a Kitty image. */
+	private prepareLine(line: string, row: number, kittyRows: Set<number>): string {
+		if (!isImageLine(line)) return this.prepareTextLine(line);
+		if (line.includes(KITTY_SEQUENCE_PREFIX)) kittyRows.add(row);
+		return line;
+	}
+
+	/** The hardware cursor setting changes how fake cursors resolve, so no row's last result stays valid. */
+	override setShowHardwareCursor(enabled: boolean): void {
+		if (enabled !== this.getShowHardwareCursor()) this.previousPureRows = 0;
+		super.setShowHardwareCursor(enabled);
+	}
+
+	/** Keep a frame's lines as the terminal's content, for the next frame's diff and reuse. */
+	private commitFrame(frame: PreparedFrame): void {
+		this.previousLines = frame.lines;
+		this.previousRawLines = frame.rawLines;
+		this.previousPureRows = frame.pureRows;
+		this.previousKittyRows = frame.kittyRows;
+		this.previousKittyImageIds = this.collectKittyImageIds(frame.lines, frame.kittyRows);
+	}
+
+	private collectKittyImageIds(lines: string[], kittyRows: ReadonlySet<number>): Set<number> {
 		const ids = new Set<number>();
-		for (const line of lines) {
-			for (const id of extractKittyImageIds(line)) {
+		for (const row of kittyRows) {
+			for (const id of extractKittyImageIds(lines[row]!)) {
 				ids.add(id);
 			}
 		}
@@ -492,12 +596,13 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		firstChanged: number,
 		lastChanged: number,
 		newLines: string[],
+		newKittyRows: ReadonlySet<number>,
 	): { firstChanged: number; lastChanged: number } {
 		let expandedFirstChanged = firstChanged;
 		let expandedLastChanged = lastChanged;
-		const expandForLines = (lines: string[]): void => {
-			for (let i = 0; i < lines.length; i++) {
-				if (extractKittyImageIds(lines[i]).length === 0) continue;
+		const expandForLines = (lines: string[], kittyRows: ReadonlySet<number>): void => {
+			for (const i of kittyRows) {
+				if (extractKittyImageIds(lines[i]!).length === 0) continue;
 				const blockEnd = i + this.getKittyImageReservedRows(lines, i) - 1;
 				if (i >= firstChanged || (i <= lastChanged && blockEnd >= firstChanged)) {
 					expandedFirstChanged = Math.min(expandedFirstChanged, i);
@@ -506,8 +611,8 @@ export class TuiMainScreen extends TuiBase implements TUI {
 			}
 		};
 
-		expandForLines(this.previousLines);
-		expandForLines(newLines);
+		expandForLines(this.previousLines, this.previousKittyRows);
+		expandForLines(newLines, newKittyRows);
 		return { firstChanged: expandedFirstChanged, lastChanged: expandedLastChanged };
 	}
 
@@ -541,22 +646,8 @@ export class TuiMainScreen extends TuiBase implements TUI {
 			return targetScreenRow - currentScreenRow;
 		};
 
-		// Render all components to get new lines
-		// Resolve fake cursors before compositing so overlays and line slicing see plain SGR codes
-		// Drop OSC 133 markers: the terminal reads 133;A as a new shell prompt, which ends program status (OSC 7501)
-		let newLines = this.resolveFakeCursors(this.render(width).map((line) => line.replace(OSC133_ZONE_PREFIX, "")));
-
-		// Composite overlays into the rendered lines (before differential compare)
-		if (this.hasOverlayEntries) {
-			newLines = this.compositeOverlays(newLines, width, height);
-		}
-
-		this.paintScrollbarMarkers(newLines, width, height);
-
-		// Extract cursor position before applying line resets (marker must be found first)
-		const cursorPos = this.extractCursorPosition(newLines, height);
-
-		newLines = this.applyLineResets(newLines);
+		const frame = this.prepareFrame(width, height);
+		const { lines: newLines, cursorPos } = frame;
 		const mouseGeometryChanged = widthChanged || heightChanged || newLines.length !== this.previousLines.length;
 
 		// Helper to clear scrollback and viewport and render all new lines
@@ -584,6 +675,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 					continue;
 				}
 				output.append(line);
+				if (!isImage) output.append(SEGMENT_RESET);
 			}
 			output.append("\x1b[?2026l"); // End synchronized output
 			output.flush();
@@ -598,8 +690,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 			const bufferLength = Math.max(height, newLines.length);
 			this.previousViewportTop = Math.max(0, bufferLength - height);
 			this.positionHardwareCursor(cursorPos, newLines.length);
-			this.previousLines = newLines;
-			this.previousKittyImageIds = this.collectKittyImageIds(newLines);
+			this.commitFrame(frame);
 			this.previousWidth = width;
 			this.previousHeight = height;
 			this.finishMouseRender(clear || mouseGeometryChanged);
@@ -651,8 +742,9 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		let lastChanged = -1;
 		const maxLines = Math.max(newLines.length, this.previousLines.length);
 		for (let i = 0; i < maxLines; i++) {
-			const oldLine = i < this.previousLines.length ? this.previousLines[i] : "";
-			const newLine = i < newLines.length ? newLines[i] : "";
+			// A missing row differs from every line, also from an empty one, so added and removed rows count as changed.
+			const oldLine = i < this.previousLines.length ? this.previousLines[i] : undefined;
+			const newLine = i < newLines.length ? newLines[i] : undefined;
 
 			if (oldLine !== newLine) {
 				if (firstChanged === -1) {
@@ -662,14 +754,13 @@ export class TuiMainScreen extends TuiBase implements TUI {
 			}
 		}
 		const appendedLines = newLines.length > this.previousLines.length;
-		if (appendedLines) {
-			if (firstChanged === -1) {
-				firstChanged = this.previousLines.length;
-			}
-			lastChanged = newLines.length - 1;
-		}
 		if (firstChanged !== -1) {
-			const expandedRange = this.expandChangedRangeForKittyImages(firstChanged, lastChanged, newLines);
+			const expandedRange = this.expandChangedRangeForKittyImages(
+				firstChanged,
+				lastChanged,
+				newLines,
+				frame.kittyRows,
+			);
 			firstChanged = expandedRange.firstChanged;
 			lastChanged = expandedRange.lastChanged;
 		}
@@ -678,6 +769,8 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		// No changes - but still need to update hardware cursor position if it moved
 		if (firstChanged === -1) {
 			this.positionHardwareCursor(cursorPos, newLines.length);
+			// Same content, but rows made again this frame are new string objects: keep them for the next frame's reuse.
+			this.commitFrame(frame);
 			this.previousViewportTop = prevViewportTop;
 			this.previousHeight = height;
 			this.finishMouseRender(mouseGeometryChanged);
@@ -726,8 +819,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 				this.hardwareCursorRow = targetRow;
 			}
 			this.positionHardwareCursor(cursorPos, newLines.length);
-			this.previousLines = newLines;
-			this.previousKittyImageIds = this.collectKittyImageIds(newLines);
+			this.commitFrame(frame);
 			this.previousWidth = width;
 			this.previousHeight = height;
 			this.previousViewportTop = prevViewportTop;
@@ -837,6 +929,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 				throw new Error(errorMsg);
 			}
 			output.append(line);
+			if (!isImage) output.append(SEGMENT_RESET);
 		}
 
 		// Track where cursor ended up after rendering
@@ -903,8 +996,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		// Position hardware cursor for IME
 		this.positionHardwareCursor(cursorPos, newLines.length);
 
-		this.previousLines = newLines;
-		this.previousKittyImageIds = this.collectKittyImageIds(newLines);
+		this.commitFrame(frame);
 		this.previousWidth = width;
 		this.previousHeight = height;
 		this.finishMouseRender(mouseGeometryChanged);
