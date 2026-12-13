@@ -275,7 +275,15 @@ export function createReadToolDefinition(
 
 					(async () => {
 						try {
-							const absolutePath = await resolveReadPathAsync(path, ctx?.cwd && !customCwd ? ctx.cwd : cwd);
+							const absolutePath = await resolveReadPathAsync(
+								path,
+								ctx?.cwd && !customCwd ? ctx.cwd : cwd,
+								(candidate) =>
+									ops.access(candidate).then(
+										() => true,
+										() => false,
+									),
+							);
 							if (aborted) return;
 							// Check if file exists and is readable.
 							await ops.access(absolutePath);
