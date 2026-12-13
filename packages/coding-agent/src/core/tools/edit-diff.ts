@@ -6,7 +6,7 @@ import * as Diff from "diff";
 import { constants } from "fs";
 import { access, readFile } from "fs/promises";
 import { splitBom } from "../../utils/text.ts";
-import { resolveReadPathAsync } from "./path-utils.ts";
+import { findExisting, localEntry, readCandidates } from "./path-utils.ts";
 
 export function detectLineEnding(content: string): "\r\n" | "\n" {
 	const crlfIdx = content.indexOf("\r\n");
@@ -977,15 +977,20 @@ export async function computeEditsDiff(
 	edits: Edit[],
 	cwd: string,
 ): Promise<EditDiffResult | EditDiffError> {
-	const absolutePath = await resolveReadPathAsync(path, cwd);
-
 	try {
-		// Check if file exists and is readable
+		// Find the file as the edit tool does, then check it exists and is readable
+		const candidates = readCandidates(path, cwd);
+		let absolutePath = candidates[0].absolutePath;
+		let shown = path;
 		try {
+			const lookup = await findExisting(candidates, localEntry);
+			absolutePath = lookup.candidate.absolutePath;
+			shown = lookup.candidate.spelling;
+			if (lookup.kind === "missing" && lookup.absence !== undefined) throw lookup.absence;
 			await access(absolutePath, constants.R_OK);
 		} catch (error: unknown) {
 			const errorMessage = error instanceof Error && "code" in error ? `Error code: ${error.code}` : String(error);
-			return { error: `Could not edit file: ${path}. ${errorMessage}.` };
+			return { error: `Could not edit file: ${shown}. ${errorMessage}.` };
 		}
 
 		// Read the file
@@ -994,10 +999,10 @@ export async function computeEditsDiff(
 		// Strip BOM before matching (LLM won't include invisible BOM in oldText)
 		const { text: content } = splitBom(rawContent);
 		const normalizedContent = normalizeToLF(content);
-		const { baseContent, newContent } = applyEditsToNormalizedContent(normalizedContent, edits, path);
+		const { baseContent, newContent } = applyEditsToNormalizedContent(normalizedContent, edits, shown);
 
 		// Generate the diff
-		return generateDiffString(path, baseContent, newContent);
+		return generateDiffString(shown, baseContent, newContent);
 	} catch (err) {
 		return { error: err instanceof Error ? err.message : String(err) };
 	}
