@@ -216,7 +216,7 @@ import { TreeSelectorComponent } from "./components/tree-selector.ts";
 import { TrustSelectorComponent } from "./components/trust-selector.ts";
 import { UserMessageComponent } from "./components/user-message.ts";
 import { UserMessageSelectorComponent } from "./components/user-message-selector.ts";
-import { editInExternalEditor } from "./external-editor.ts";
+import { editInExternalEditor, stopForExternalEditor } from "./external-editor.ts";
 import { BashEditorLineHighlighter } from "./hummin-bash-editor-line-highlighter.ts";
 import { type FooterActionsDeps, showBackgroundPanel, showFooterNavigator } from "./hummin-footer-actions.ts";
 import { createHumminHeaderText, createWhatsNewSection } from "./hummin-header.ts";
@@ -5113,8 +5113,10 @@ export class InteractiveMode {
 	private async handleOpenExternalEditor(): Promise<void> {
 		const editorCmd = this.settingsManager.getExternalEditorCommand();
 		const content = this.editor.getExpandedText?.() ?? this.editor.getText();
-		this.ui.stop();
 		try {
+			// The fullscreen transcript dump replaces the main screen saved when switching modes.
+			if (this.ui.mode === "fullscreen") this.mainScreenRenderState = undefined;
+			stopForExternalEditor(this.ui);
 			const result = await editInExternalEditor({
 				command: editorCmd,
 				content,
