@@ -258,7 +258,7 @@ describe("Coding Agent Tools", () => {
 			const result = await readTool.execute("test-call-img-1", { path: testFile });
 
 			expect(result.content[0]?.type).toBe("text");
-			expect(getTextOutput(result)).toContain("Read image file [image/png]");
+			expect(getTextOutput(result)).toContain(`Read image file ${testFile} [image/png]`);
 
 			const imageBlock = result.content.find(
 				(c): c is { type: "image"; mimeType: string; data: string } => c.type === "image",
@@ -293,7 +293,7 @@ describe("Coding Agent Tools", () => {
 
 			// The result is replayed after a switch to a vision model, so it keeps the image and no
 			// note saying the model cannot see it; pi-ai replaces the image per request instead.
-			expect(getTextOutput(result)).toBe("Read image file [image/png]");
+			expect(getTextOutput(result)).toBe(`Read image file ${testFile} [image/png]`);
 			expect(result.content.some((c) => c.type === "image")).toBe(true);
 
 			// The user still sees the warning, collapsed and expanded.
@@ -322,7 +322,7 @@ describe("Coding Agent Tools", () => {
 			const result = await readTool.execute("test-call-img-bmp", { path: testFile });
 
 			expect(result.content[0]?.type).toBe("text");
-			expect(getTextOutput(result)).toContain("Read image file [image/png]");
+			expect(getTextOutput(result)).toContain(`Read image file ${testFile} [image/png]`);
 			expect(getTextOutput(result)).toContain("[Image converted from image/bmp to image/png.]");
 
 			const imageBlock = result.content.find(
