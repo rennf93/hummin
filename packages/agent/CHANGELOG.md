@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `AgentLoopConfig.missingToolError` (also on `Agent` and `runToolCall()`'s options): the error text of a call naming a tool the loop does not have, instead of `Tool <name> not found`, so an app can say where such a tool is
+
 ## [1.13.2] - 2026-12-05
 
 ### Fixed
