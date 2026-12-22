@@ -233,6 +233,7 @@ const CATEGORY_ITEM_IDS: Record<string, readonly string[]> = {
 		"cache-warming-mode",
 		"hide-thinking",
 		"mermaid-rendering",
+		"show-link-urls",
 		"notices",
 	],
 	models: ["default-thinking-level", "model-thinking", "providers-show-all"],

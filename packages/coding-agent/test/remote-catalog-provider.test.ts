@@ -471,7 +471,7 @@ describe("personalized catalog provider", () => {
 		);
 		const personalize: PersonalizeCatalog = async (catalog) => catalog;
 		const store = new InMemoryModelsStore();
-		const provider = withPersonalizedCatalog(builtinProvider(), personalize);
+		const provider = withPersonalizedCatalog(builtinProvider(), personalize, "https://catalog.example.test");
 
 		await refreshProvider(provider, store, { allowNetwork: true });
 		expect(provider.getAllModels?.()).toEqual([model("static"), model("remote"), imageModel]);

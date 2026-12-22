@@ -82,7 +82,11 @@ function renderWhatsNew(collapseChangelog: boolean, expand: boolean, width: numb
 		version: "1.2.3",
 		changelogMarkdown: "## [1.2.3]\n\n### Added\n\n- A thing that was added\n- Another thing",
 		chatContainer,
-		settingsManager: { getCollapseChangelog: () => collapseChangelog, getCodeBlockIndent: () => "  " },
+		settingsManager: {
+			getCollapseChangelog: () => collapseChangelog,
+			getCodeBlockIndent: () => "  ",
+			getShowLinkUrls: () => false,
+		},
 		ui: { requestRender: () => {} },
 	};
 	self.getMarkdownThemeWithSettings = () => proto.getMarkdownThemeWithSettings.call(self);
