@@ -10,6 +10,8 @@ interface ModelState {
 	id: string;
 	name: string;
 	enabled: boolean;
+	rank?: number;
+	label?: string;
 }
 
 function getMarkerStates(selector: ScopedModelsSelectorComponent, models: ModelState[]): boolean[] {
@@ -139,6 +141,26 @@ describe("scoped models selector", () => {
 		expect(models.map((model) => model.enabled)).toEqual([true, true, true]);
 		expect(getMarkerStates(selector, models)).toEqual([true, true, true]);
 		expect(stripAnsi(selector.render(120).join("\n"))).toContain("all enabled");
+	});
+
+	it("shows model labels and orders search matches by rank", async () => {
+		const selector = await createSelector([
+			{ id: "z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M", name: "", enabled: true, rank: 3, label: "draft" },
+			{ id: "unsloth/Qwen3.8-27B-GGUF:Q4_K_M", name: "", enabled: true, rank: 2, label: "same repo" },
+		]);
+		const provider = harness!.models[0].provider;
+
+		// By score alone, the draft's earlier "qwen" wins.
+		for (const char of "qwen") selector.handleInput(char);
+
+		const rows = stripAnsi(selector.render(120).join("\n"))
+			.split("\n")
+			.filter((line) => line.trimEnd().endsWith(`on · ${provider}`))
+			.map((line) => line.slice(2).split(/ {2,}/)[0]);
+		expect(rows).toEqual([
+			"unsloth/Qwen3.8-27B-GGUF:Q4_K_M · same repo",
+			"z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M · draft",
+		]);
 	});
 
 	// Regression test for #12245: the /login fix applied to /scoped-models.

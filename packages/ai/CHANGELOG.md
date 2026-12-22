@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- Renamed OpenRouter's chat-completions image API from `openrouter-images` to `openrouter-chat-images`; `openrouter-images` now refers to OpenRouter's `POST <baseUrl>/images` endpoint
+
+### Added
+
+- Added optional `rank` and `label` model fields: a provider ranks secondary entries below similar ones and labels where a model comes from; the faux provider accepts both ([#12926](https://github.com/earendil-works/pi/pull/12926))
+- Added the `openrouter-images` API (`POST <baseUrl>/images`) for OpenRouter image models that are not served on `/chat/completions`, and updated the OpenRouter catalog source to select between `openrouter-images` and `openrouter-chat-images` from each model's `endpoints`
+- Added the `claudeCodeToolNames` option (`anthropicProvider({ claudeCodeToolNames: false })`, `anthropicMessagesApi(settings)`, or per request on `AnthropicOptions`) to send tools under their own names with an Anthropic OAuth token instead of Claude Code's (`read` instead of `Read`). Default: renamed, as before ([#13015](https://github.com/earendil-works/pi/pull/13015) by [@davidbrai](https://github.com/davidbrai))
+- Added `@earendil-works/pi-ai/providers/model-data-generated-at` with `getBuiltinModelDataGeneratedAt()`: when the built-in model data was generated, read from its manifest alone, so an app that loads providers one at a time can tell whether a remote catalog is newer without importing `providers/all` (every provider). `providers/all` re-exports it as before
+- Added `thinkingConfig` (`"level"` or `"budget"`) and `requiresToolCallId` to the compat of `google-generative-ai` and `google-vertex` models. The built-in catalog sets them and `supportsStrictMode` on every model of these APIs from its models.dev thinking levels and its model ID, instead of the API code guessing them from the model ID alone. Without them, the model ID decides as before; set them in `models.json` for Gemini 3+ models whose IDs have no version
+- Added Claude Opus 5.6 (`claude-opus-5-6`) and Claude Sonnet 5.6 (`claude-sonnet-5-6`) to the `anthropic` provider, with effort levels `low` to `max`, per-message effort changes, and system prompt and tool changes mid-conversation, as on Claude 5.5. Sonnet 5.6 is defined in the catalog until models.dev lists it
+- Added the decision models `jev-1.14`, `gemini-decision-1` and `gpt-6-luna-decision` as `opencode-go` and `opencode` classifier models, with text and image input; Zen's `jev-1.13` and `jev-1.13-free` now also take images and have a 64K context window ([#12484](https://github.com/earendil-works/pi/issues/12484))
+- Added Baseten's decision models (bison-1, groundhog-1, elephant-1, mammoth-1, joey-1) as `baseten` classifier models on its System One endpoint, with text and image input ([#12712](https://github.com/earendil-works/pi/issues/12712))
+- Added Cloudflare's Clef 2 decision model (`@cf/cloudflare/clef-2`) to `cloudflare-workers-ai`. System One classifiers now read their image count limit from `inputLimits.images.maxPerRequest`: 32 for Clef 2, four for the other Clef models on Workers AI ([#13210](https://github.com/earendil-works/pi/issues/13210))
+- Added optional `chatApis`, `classifierApis` and `imageApis` to `Provider`: the APIs it implements per model type, also before it lists a model on them. `createProvider()` fills them from its `api`, `classifiers` and `images` maps; a single `api` implementation lists the APIs of the models the provider was created with. The Radius provider sets them. Unset changes nothing: callers also count an API on which the provider lists a model
+- Added a classifier API registry to `@earendil-works/pi-ai/compat` (`registerClassifierApiProvider()`, `getClassifierApiProvider()`), next to the chat and image ones, with every built-in classifier API registered. The image registry now also holds `pi-image`
+- Added GPT-6.3 Astra (`gpt-6.3-astra`) to the OpenAI and OpenAI Codex providers with official pricing ($8 input, $0.40 cached input, $10 cache writes, $40 output; long-context tier above 272k), tool search, additional tools, and mid-conversation effort changes. It rejects reasoning effort `none` and `minimal`, so `off` is unavailable
+
+### Fixed
+
+- Fixed `Models.checkAuth()` and `getAvailable()` able to refresh an expired OAuth token, which checking must never do: for a provider with an API key and OAuth, the check read the credential a second time and could find an OAuth credential written after the first read ([#11692](https://github.com/earendil-works/pi/issues/11692))
+- Fixed a repeated browser sign-in for OpenAI Codex, Anthropic or Radius in the same process failing with `State mismatch.` while the new login waited until it timed out: closing the OAuth callback server now also closes connections the browser kept open ([#12724](https://github.com/earendil-works/pi/issues/12724))
+- Fixed DeepSeek prompt updates being sent in the wrong form per model: `deepseek-flash` now gets them in place mid-conversation and keeps its cached prefix, and `deepseek-v4-pro`, which moves later system messages into the leading prompt anyway, now gets one merged leading prompt ([#12658](https://github.com/earendil-works/pi/issues/12658))
+- Fixed Qwen Token Plan models with a thinking toggle (qwen3.8, DeepSeek V4, Kimi K3.1) clamping thinking level `off` to `low`, and capped thinking on toggle-only qwen3.6/qwen3.7 models with `thinking_budget` ([#12996](https://github.com/earendil-works/pi/issues/12996), [#13023](https://github.com/earendil-works/pi/pull/13023) by [@petrroll](https://github.com/petrroll))
+- Fixed Gemini models whose IDs have no version (`gemini-helium`, `gemini-pro-latest`, `gemini-robotics-er-2-preview`) getting a token budget instead of a thinking level, no tool call IDs and no strict tools on `google` and `google-vertex`; `gemini-flash-latest` and `gemini-flash-lite-latest` also lacked the tool call IDs and strict tools
+- Fixed `gemini-flash-latest` and `gemini-flash-lite-latest` taking the thinking levels and prices of the models they pointed to once (`gemini-3.5-flash`, `gemini-3.1-flash-lite`): `gemini-flash-latest` offered `minimal`, which Google rejects, and both had wrong prices (`gemini-flash-latest` at $1.50/$9 instead of $0.75/$3.75 per million tokens). The aliases now take their own models.dev entries
+- Fixed Claude Opus 5.6 and Sonnet 5.6 rejecting a whole request when a `strict: "prefer"` tool's schema has a keyword outside JSON Schema, such as OpenAPI's `nullable`: the Anthropic and Bedrock adapters send such tools non-strict and try again, as for Claude's strict tool limits
+- Fixed the `schema_enforcement_failed` stop reason of Claude 5.6 and later failing with "Unhandled stop reason": it is a retryable error, and the session's `strict: "prefer"` tools are sent non-strict from the next request on
+- Fixed the Bedrock adapter ignoring a custom `fetch` stream option; it now ends the stream with an error, since the AWS SDK sends through its own request handler ([#12746](https://github.com/earendil-works/pi/issues/12746))
+- Fixed Groq rejecting tool calls with HTTP 400 `missing properties` when a model left out an optional argument: Groq models no longer get strict tool schemas, because Groq does not constrain tool-call arguments ([#12653](https://github.com/earendil-works/pi/issues/12653))
+
 ## [1.13.2] - 2026-12-05
 
 ### Added

@@ -11,7 +11,7 @@ import {
 	Spacer,
 	Text,
 } from "@earendil-works/pi-tui";
-import { getDistinctModelName, getModelSearchText } from "../model-search.ts";
+import { getDistinctModelName, getModelSearchPenalty, getModelSearchText } from "../model-search.ts";
 import { getSettingsListTheme, theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { keyDisplayText } from "./keybinding-hints.ts";
@@ -166,6 +166,7 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
 				noMatchMessage: "No matching models",
 				maxLabelWidth: 46,
 				searchText: (item) => this.searchTexts.get(item.id) ?? item.label,
+				searchPenalty: (item) => getModelSearchPenalty(this.modelsById.get(item.id) ?? {}),
 			},
 		);
 		this.addChild(this.settingsList);
@@ -236,13 +237,11 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
 			const id = item.model?.id ?? item.fullId;
 			// Ported from upstream (#5916): show the model name next to the id when it adds information.
 			const name = item.model ? getDistinctModelName({ id, name: item.model.name }) : undefined;
-			const label = item.model ? `${id}${name ? theme.fg("muted", ` (${name})`) : ""}` : theme.strikethrough(id);
+			const notes = `${name ? ` (${name})` : ""}${item.model?.label ? ` · ${item.model.label}` : ""}`;
+			const label = item.model ? `${id}${notes ? theme.fg("muted", notes) : ""}` : theme.strikethrough(id);
 			const provider = item.model ? item.model.provider : "unavailable";
 			if (item.model) {
-				this.searchTexts.set(
-					item.fullId,
-					getModelSearchText({ id: item.model.id, provider: item.model.provider, name: item.model.name }),
-				);
+				this.searchTexts.set(item.fullId, getModelSearchText(item.model));
 			}
 			return {
 				id: item.fullId,

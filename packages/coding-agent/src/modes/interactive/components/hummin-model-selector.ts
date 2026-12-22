@@ -15,7 +15,7 @@ import { isFleetModel } from "../../../core/fleet-provider-ids.ts";
 import type { ModelRuntime } from "../../../core/model-runtime.ts";
 import { SettingsManager } from "../../../core/settings-manager.ts";
 import { refreshModelCatalogs } from "../model-catalog-refresh.ts";
-import { getModelSelectorSearchText } from "../model-search.ts";
+import { getModelSearchPenalty, getModelSelectorSearchText } from "../model-search.ts";
 import { getSettingsListTheme, theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { keyDisplayText } from "./keybinding-hints.ts";
@@ -138,6 +138,8 @@ export class ModelSelectorComponent extends Container implements Focusable {
 	private startAbort?: AbortController;
 	/** Extra search text per item id (model id, provider, name, default keyword). */
 	private readonly searchTexts = new Map<string, string>();
+	/** Search penalty per item id from the model's rank. */
+	private readonly searchPenalties = new Map<string, number>();
 
 	constructor(
 		tui: TUI,
@@ -197,6 +199,7 @@ export class ModelSelectorComponent extends Container implements Focusable {
 				noMatchMessage: "No matching models",
 				maxLabelWidth: LABEL_MAX_WIDTH,
 				searchText: (item) => this.searchTexts.get(item.id) ?? item.label,
+				searchPenalty: (item) => this.searchPenalties.get(item.id) ?? 0,
 			},
 		);
 		this.addChild(this.settingsList);
@@ -239,6 +242,7 @@ export class ModelSelectorComponent extends Container implements Focusable {
 	 * keep it selected; otherwise fall back to the current model. */
 	private rebuildItems(preferredKey?: string): void {
 		this.searchTexts.clear();
+		this.searchPenalties.clear();
 		const items: SettingItem[] = [];
 		let lastProvider: string | undefined;
 		for (const item of this.activeModels) {
@@ -262,11 +266,9 @@ export class ModelSelectorComponent extends Container implements Focusable {
 			const plainWidth = LABEL_MAX_WIDTH - (isCurrent ? 2 : 0);
 			const label = `${marker}${truncateToWidth(rowLabel, plainWidth, "")}`;
 			const ctxLabel = formatContextWindow(item.model.contextWindow);
-			const valueParts = [ctxLabel, providerName, isDefault ? "default" : undefined];
-			this.searchTexts.set(
-				key,
-				`${getModelSelectorSearchText({ id: item.id, provider: item.provider, name: item.model.name })}${isDefault ? " default" : ""}`,
-			);
+			const valueParts = [ctxLabel, providerName, item.model.label, isDefault ? "default" : undefined];
+			this.searchTexts.set(key, `${getModelSelectorSearchText(item.model)}${isDefault ? " default" : ""}`);
+			this.searchPenalties.set(key, getModelSearchPenalty(item.model));
 			items.push({
 				id: key,
 				label,

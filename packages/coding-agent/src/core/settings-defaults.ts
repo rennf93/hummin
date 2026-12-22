@@ -58,6 +58,7 @@ export const SETTINGS_DEFAULTS = {
 	markdown: {
 		codeBlockIndent: "  ",
 		mermaid: "streaming",
+		showLinkUrls: false,
 	},
 	warnings: {
 		anthropicExtraUsage: true,
@@ -70,7 +71,7 @@ export const SETTINGS_DEFAULTS = {
 	},
 	codemode: {
 		mode: "on",
-		inlineBudget: 3000,
+		inlineBudget: 0,
 	},
 	shellDefaultTimeout: 120,
 	cacheWarming: "idle",

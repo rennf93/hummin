@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryCredentialStore } from "../src/auth/credential-store.ts";
+import { getClassifierApiProvider, getImagesApiProvider } from "../src/compat.ts";
 import { createModels, createProvider, getModelType } from "../src/models.ts";
 import {
 	builtinModels,
@@ -7,7 +8,15 @@ import {
 	getBuiltinClassifierModel,
 	getBuiltinClassifierModels,
 } from "../src/providers/all.ts";
-import type { Api, ClassifierApi, ClassifierContext, ClassifierModel, ClassifierResult, Model } from "../src/types.ts";
+import type {
+	Api,
+	AssistantImages,
+	ClassifierApi,
+	ClassifierContext,
+	ClassifierModel,
+	ClassifierResult,
+	Model,
+} from "../src/types.ts";
 import { AssistantMessageEventStream } from "../src/utils/event-stream.ts";
 
 function classifierModel(provider: string, id: string): ClassifierModel<ClassifierApi> {
@@ -51,6 +60,82 @@ const context: ClassifierContext = {
 };
 
 describe("Models with classifier models", () => {
+	it("lists the classifier and image APIs a created provider implements", () => {
+		const result = async (model: ClassifierModel<ClassifierApi>): Promise<ClassifierResult> => ({
+			api: model.api,
+			provider: model.provider,
+			model: model.id,
+			answers: {},
+			stopReason: "stop",
+			timestamp: 0,
+		});
+		const provider = createProvider({
+			id: "lister",
+			auth: {},
+			models: [],
+			classifiers: { "test-classifier": { classify: result }, "unset-classifier": undefined },
+		});
+		expect(provider.classifierApis).toEqual(["test-classifier"]);
+		expect(provider.imageApis).toBeUndefined();
+
+		const painter = createProvider({
+			id: "painter",
+			auth: {},
+			models: [],
+			images: {
+				"test-images": { generateImages: async () => ({}) as AssistantImages },
+				"unset-images": undefined,
+			},
+		});
+		expect(painter.imageApis).toEqual(["test-images"]);
+		expect(painter.classifierApis).toBeUndefined();
+		expect(painter.chatApis).toBeUndefined();
+	});
+
+	it("lists the chat APIs of a created provider: map keys, or a single implementation's creation-time models", async () => {
+		const streams = {
+			stream: () => new AssistantMessageEventStream(),
+			streamSimple: () => new AssistantMessageEventStream(),
+		};
+		const mapped = createProvider({ id: "mapped", auth: {}, models: [], api: { "test-chat": streams } });
+		expect(mapped.chatApis).toEqual(["test-chat"]);
+
+		const single = createProvider({
+			id: "single",
+			auth: {},
+			models: [chatModel("single", "a"), chatModel("single", "b"), classifierModel("single", "c")],
+			api: streams,
+			fetchModels: async () => [{ ...chatModel("single", "d"), api: "other-chat" }],
+		});
+		expect(single.chatApis).toEqual(["test-chat"]);
+		// A catalog refresh adds models but not apis: the list says what the code was built for.
+		await single.refreshModels?.({
+			allowNetwork: true,
+			signal: new AbortController().signal,
+			publish: async (publication) => {
+				publication.update?.();
+				return true;
+			},
+		});
+		expect(single.getModels().map((model) => model.id)).toContain("d");
+		expect(single.chatApis).toEqual(["test-chat"]);
+	});
+
+	it("registers every built-in classifier and image API in the compat registries", () => {
+		for (const api of [
+			"typesafe-system-one",
+			"cloudflare-workers-ai-system-one",
+			"llama-cpp-classify",
+			"openai-decisions",
+			"pi-decision",
+		]) {
+			expect(getClassifierApiProvider(api)?.api, api).toBe(api);
+		}
+		for (const api of ["openrouter-chat-images", "openrouter-images", "pi-image"]) {
+			expect(getImagesApiProvider(api)?.api, api).toBe(api);
+		}
+	});
+
 	it("keeps chat and classifier entries with the same provider and id separate", async () => {
 		const chat = chatModel("test", "shared");
 		const classifier = classifierModel("test", "shared");
@@ -131,12 +216,14 @@ describe("Models with classifier models", () => {
 	it.each([
 		["vercel-ai-gateway", "typesafe-ai/jev", "https://ai-gateway.vercel.sh/typesafe/v1/systemone"],
 		["opencode", "jev-1.13", "https://opencode.ai/inference/systemone/v1/systemone"],
-		["opencode", "jev-1.13-free", "https://opencode.ai/inference/systemone/v1/systemone"],
-	])("routes %s Jev (%s) to its TypeSafe-compatible endpoint", async (provider, id, url) => {
+		["opencode-go", "jev-1.14", "https://opencode.ai/inference/go/systemone/v1/systemone"],
+		// #12712
+		["baseten", "decision-models/baseten-elephant-9b-latest", "https://inference.baseten.co/v1/systemone"],
+	])("routes %s %s to its TypeSafe-compatible endpoint", async (provider, id, url) => {
 		const models = builtinModels();
 		const jev = models.getModelOfType("classifier", provider, id);
-		if (!jev) throw new Error(`missing ${provider} Jev model`);
-		expect(jev).toMatchObject({ api: "typesafe-system-one", contextWindow: 32000 });
+		if (!jev) throw new Error(`missing ${provider} classifier ${id}`);
+		expect(jev.api).toBe("typesafe-system-one");
 		expect(models.getModel(provider, id)).toBeUndefined();
 
 		const requests: Array<{ url: string; body: Record<string, unknown>; authorization: string | null }> = [];

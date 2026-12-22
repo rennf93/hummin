@@ -4,6 +4,7 @@ import {
 	defineProvider,
 	mergeCompat,
 	mergeThinking,
+	modelsDevClassifiers,
 	modelsDevModels,
 	type ProviderContext,
 } from "../define.ts";
@@ -20,7 +21,6 @@ import type { ModelsDevModel } from "../sources/models-dev.ts";
 
 // OpenAI-compatible endpoints reject the long prompt-cache retention parameter for these models.
 const LONG_CACHE_RETENTION_UNSUPPORTED_MODELS = new Set([
-	"opencode:deepseek-v4-flash",
 	"opencode:deepseek-v4.1-flash",
 	"opencode:deepseek-v4-pro",
 	"opencode:minimax-m2.7",
@@ -85,21 +85,10 @@ export function opencodeModels(ctx: ProviderContext): ChatModel[] {
 		map: (model, source) => {
 			const served = opencodeApi(ctx, source);
 			if (!served) return undefined;
-			let { api, baseUrl, compat } = served;
+			const { api, baseUrl } = served;
+			let { compat } = served;
 			if (provider === "opencode" && model.id === "grok-build-0.1") {
 				compat = { ...compat, supportsReasoningEffort: false };
-			}
-			// models.dev reports these as @ai-sdk/anthropic, but OpenCode Go serves
-			// them through the OpenAI-compatible /openai/v1/chat/completions path.
-			if (
-				provider === "opencode-go" &&
-				api === "anthropic-messages" &&
-				(model.id === "qwen3.5-plus" || model.id === "qwen3.6-plus")
-			) {
-				api = "openai-completions";
-				baseUrl = baseUrl.replace(/\/anthropic$/, "/openai/v1");
-				// Qwen/DashScope uses enable_thinking at the top level.
-				compat = { ...compat, thinkingFormat: "qwen" };
 			}
 			if (api === "openai-completions") {
 				compat = {
@@ -118,9 +107,7 @@ export function opencodeModels(ctx: ProviderContext): ChatModel[] {
 						: undefined;
 			const result: ChatModel = { ...model, api, baseUrl, ...(thinkingLevelMap ? { thinkingLevelMap } : {}) };
 			if (compat) result.compat = compat;
-			// OpenCode variants list Claude Sonnet 4/4.5 with 1M context, actual limit is 200K.
-			if (model.id === "claude-sonnet-4-5" || model.id === "claude-sonnet-4") result.contextWindow = 200000;
-			if (["claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-4.6", "claude-sonnet-4.6"].includes(model.id)) {
+			if (["claude-opus-4-6", "claude-sonnet-4-6"].includes(model.id)) {
 				result.contextWindow = 1000000;
 			}
 			if (model.id === "gpt-5.4") {
@@ -139,9 +126,6 @@ export const OPENCODE_COMPLETIONS_COMPAT = {
 
 /** Behavior shared by OpenCode Zen and Go. */
 export function finalizeOpencodeModel(model: ChatModel): void {
-	if (model.provider === "opencode-go" && model.id === "glm-5.2") {
-		mergeThinking(model, { off: null, minimal: null, low: null, medium: null, high: "high", max: "max" });
-	}
 	if (model.provider === "opencode" && model.id === "grok-build-0.1") {
 		// OpenCode Zen Grok Build reasons by default but rejects explicit reasoningEffort.
 		mergeThinking(model, { off: null, minimal: null, low: null, medium: null });
@@ -171,27 +155,24 @@ export function finalizeOpencodeModel(model: ChatModel): void {
 	enableOpenAiMidConvoSystemMessages(model, { proxy: true });
 }
 
-// OpenCode Zen serves Jev through its TypeSafe-compatible System One endpoint.
-// Neither its /inference/openai/v1/models listing nor models.dev carries metadata for it.
-// https://opencode.ai/docs/zen
-function jev(id: string, name: string, input: number): ClassifierModel<"typesafe-system-one"> {
-	return {
-		type: "classifier",
-		id,
-		name,
+/**
+ * OpenCode Zen and Go decision models, on their TypeSafe-compatible System One endpoints.
+ * https://opencode.ai/docs/zen, https://opencode.ai/docs/go/#decision-models
+ */
+export function opencodeClassifiers(ctx: ProviderContext): ClassifierModel<"typesafe-system-one">[] {
+	return modelsDevClassifiers(ctx, ctx.providerId, {
 		api: "typesafe-system-one",
-		provider: "opencode",
-		baseUrl: "https://opencode.ai/inference/systemone/v1",
-		input: ["text"],
-		cost: { input, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 32000,
-	};
+		protocol: "systemone",
+		// Images go into the state as data URL parts, without TypeSafe's opt-in header. models.dev lists
+		// `media_input: "state"` for some models; Jev takes it too (checked 2026-12-03).
+		compat: { imageInput: "state-image-urls", sendImageOptInHeader: false },
+	});
 }
 
 export default defineProvider({
 	id: "opencode",
 	models: opencodeModels,
-	classifiers: () => [jev("jev-1.13", "Jev 1.13", 0.042), jev("jev-1.13-free", "Jev 1.13 Free", 0)],
+	classifiers: opencodeClassifiers,
 	compat: { "openai-completions": OPENCODE_COMPLETIONS_COMPAT },
 	finalize: (model) => {
 		finalizeOpencodeModel(model);
