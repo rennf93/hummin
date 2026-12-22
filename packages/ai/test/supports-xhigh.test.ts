@@ -235,8 +235,8 @@ describe("getSupportedThinkingLevels", () => {
 		expect(getSupportedThinkingLevels(model!)).toEqual(["low", "high", "max"]);
 	});
 
-	it("includes only high plus off for OpenCode Go Hy4 preview", () => {
-		const model = getModel("opencode-go", "hy4-preview");
+	it("includes only high plus off for OpenCode Go Hy4", () => {
+		const model = getModel("opencode-go", "hy4");
 		expect(model).toBeDefined();
 		expect(getSupportedThinkingLevels(model!)).toEqual(["off", "high"]);
 	});
