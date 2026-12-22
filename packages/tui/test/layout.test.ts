@@ -691,17 +691,39 @@ describe("scrollbar index markers", () => {
 		assert.deepStrictEqual(paintedRows(), expected);
 	});
 
-	for (const { name, cursor, expected } of [
-		{ name: "from the top", cursor: "", expected: [{ kind: "user", contentRow: 1 }] },
-		{ name: "around the cursor", cursor: CURSOR_MARKER, expected: [{ kind: "system", contentRow: 1 }] },
+	for (const { name, cursor, wrap, expected } of [
+		{
+			name: "the maximum height of their Container",
+			cursor: "",
+			wrap: (container: Container) => container,
+			expected: [{ kind: "user", contentRow: 1 }],
+		},
+		{
+			name: "the maximum height of their Container, around the cursor",
+			cursor: CURSOR_MARKER,
+			wrap: (container: Container) => container,
+			expected: [{ kind: "system", contentRow: 0 }],
+		},
+		{
+			name: "the maximum height of the stack around their Container",
+			cursor: "",
+			wrap: (container: Container) => new VStack([{ component: container, shrink: 0 }]),
+			expected: [{ kind: "user", contentRow: 1 }],
+		},
+		{
+			name: "the maximum height of the stack holding the marked rows",
+			cursor: "",
+			wrap: (container: Container) => new VStack(container.children.map((component) => ({ component, shrink: 0 }))),
+			expected: [{ kind: "user", contentRow: 1 }],
+		},
 	]) {
-		it(`skips markers on rows a Container cut off by its maximum height does not show, ${name}`, () => {
-			const clipped = new Container();
-			clipped.addChild(new Text("intro", 0, 0));
-			clipped.addChild(new MarkedText("shown first", "user"));
-			clipped.addChild(new Text("middle", 0, 0));
-			clipped.addChild(new MarkedText(`last${cursor}`, "system"));
-			const content = new VStack([{ component: clipped, maxSize: 2 }, new Text("1\n2\n3\n4", 0, 0)]);
+		it(`skips markers on rows cut off by ${name}`, () => {
+			const container = new Container();
+			container.addChild(new Text("row 0", 0, 0));
+			container.addChild(new MarkedText("row 1", "user"));
+			container.addChild(new MarkedText("row 2", "system"));
+			container.addChild(new Text(`row 3${cursor}`, 0, 0));
+			const content = new VStack([{ component: wrap(container), maxSize: 2 }, new Text("1\n2\n3\n4", 0, 0)]);
 			const styles = { user: (text: string) => text, system: (text: string) => text };
 			const scrollView = new ScrollView(content, { scrollbar: "always", scrollbarMarkerStyles: styles });
 

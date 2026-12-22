@@ -325,24 +325,27 @@ function collectScrollbarMarkers(
 	contentTopScreenRow: number,
 ): Array<{ kind: string; contentRow: number }> {
 	const markers: Array<{ kind: string; contentRow: number }> = [];
-	const visit = (node: LayoutBox): void => {
+	const visit = (node: LayoutBox, parentTop: number, parentBottom: number): void => {
+		// Rows that this box or one around it cuts off are not shown, so they get no marker.
+		const top = Math.max(parentTop, node.rect.y);
+		const bottom = Math.min(parentBottom, node.rect.y + node.rect.height);
+		const add = (kind: string, row: number): void => {
+			if (row >= top && row < bottom) markers.push({ kind, contentRow: row - contentTopScreenRow });
+		};
 		const kind = node.component?.scrollbarMarkerKind;
 		if (typeof kind === "string") {
 			const anchoredBottom = node.component?.scrollbarMarkerAnchor === "bottom";
-			const row = anchoredBottom ? node.rect.y + node.rect.height - 1 : node.rect.y;
-			markers.push({ kind, contentRow: row - contentTopScreenRow });
+			add(kind, anchoredBottom ? node.rect.y + node.rect.height - 1 : node.rect.y);
 		}
 		// A plain Container is a leaf here: its descendants have no boxes, only the markers its render collected.
 		if (node.lines && node.component instanceof Container) {
 			for (const marker of node.component.renderMarkers) {
-				const row = marker.row - (node.lineOffset ?? 0);
-				if (row < 0 || row >= node.rect.height) continue;
-				markers.push({ kind: marker.kind, contentRow: node.rect.y + row - contentTopScreenRow });
+				add(marker.kind, node.rect.y + marker.row - (node.lineOffset ?? 0));
 			}
 		}
-		for (const child of node.children) visit(child);
+		for (const child of node.children) visit(child, top, bottom);
 	};
-	for (const child of box.children) visit(child);
+	for (const child of box.children) visit(child, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY);
 	return markers;
 }
 
