@@ -2,7 +2,7 @@ import type { ScrollView } from "./components/scroll-view.ts";
 import { allocateStackSizes, visibleStackEntries } from "./components/stack.ts";
 import { getLayoutNode } from "./layout-node.ts";
 import { cropKittyImageLine, getKittyImageMetadata, getMaxKittyImageRows, isImageLine } from "./terminal-image.ts";
-import { type Component, CURSOR_MARKER, compositeTuiLine } from "./tui.ts";
+import { type Component, Container, CURSOR_MARKER, compositeTuiLine } from "./tui.ts";
 import {
 	extractAnsiCode,
 	getActiveBackgroundAnsi,
@@ -328,6 +328,12 @@ function collectScrollbarMarkers(box: LayoutBox, contentTopScreenRow: number): A
 			const anchoredBottom = node.component?.scrollbarMarkerAnchor === "bottom";
 			const row = anchoredBottom ? node.rect.y + node.rect.height - 1 : node.rect.y;
 			markers.push({ kind, row: row - contentTopScreenRow });
+		}
+		// A plain Container is a leaf here: its descendants have no boxes, only the markers its render collected.
+		if (node.lines && node.component instanceof Container) {
+			for (const marker of node.component.renderMarkers) {
+				markers.push({ kind: marker.kind, row: node.rect.y + marker.row - contentTopScreenRow });
+			}
 		}
 		for (const child of node.children) visit(child);
 	};

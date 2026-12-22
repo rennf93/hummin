@@ -22,7 +22,7 @@ import {
 	resetCapabilitiesCache,
 	setCapabilities,
 } from "../src/terminal-image.ts";
-import { CURSOR_MARKER, renderFakeCursor, type TuiMouseEvent } from "../src/tui.ts";
+import { Container, CURSOR_MARKER, renderFakeCursor, type TuiMouseEvent } from "../src/tui.ts";
 import { TuiAltScreen } from "../src/tui-alt-screen.ts";
 import { stripTerminalSequences, visibleWidth } from "../src/utils.ts";
 import { defaultEditorTheme } from "./test-themes.ts";
@@ -2441,6 +2441,40 @@ describe("scrollbar marker click-to-jump", () => {
 		await terminal.waitForRender();
 		// End-of-document messages clamp to maxScrollTop (20 - 8 = 12)
 		assert.strictEqual(transcript.scrollTop, Math.min(systemMarker.contentRow, 12));
+		tui.stop();
+	});
+
+	it("jumps to the marker drawn on top when several share a track row", async () => {
+		const terminal = new VirtualTerminal(30, 8);
+		const tui = new TuiAltScreen(terminal);
+		const marked = (text: string, kind: string) =>
+			new (class extends Text {
+				scrollbarMarkerKind = kind;
+			})(text, 0, 0);
+		const filler = (count: number) =>
+			new Text(Array.from({ length: count }, (_, index) => `line ${index}`).join("\n"), 0, 0);
+		const content = new Container();
+		content.addChild(filler(20));
+		content.addChild(marked("end of turn", "turnEnd"));
+		content.addChild(marked("next prompt", "user"));
+		content.addChild(filler(25));
+		const transcript = new ScrollView(content, {
+			primary: true,
+			scrollbar: "always",
+			scrollbarMarkerStyles: { user: (text) => text, turnEnd: (text) => text },
+		});
+		tui.setLayoutRoot(transcript);
+		tui.start();
+		await terminal.waitForRender();
+
+		const [turnEnd, user] = transcript.scrollbarPaintedMarkers;
+		assert.ok(turnEnd && user);
+		assert.strictEqual(turnEnd.trackRow, user.trackRow);
+		assert.ok(terminal.getViewport()[user.trackRow]!.includes("▌"));
+
+		terminal.sendInput(`\x1b[<0;29;${user.trackRow + 1}M`);
+		await terminal.waitForRender();
+		assert.strictEqual(transcript.scrollTop, 21);
 		tui.stop();
 	});
 });

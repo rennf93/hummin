@@ -655,4 +655,39 @@ describe("scrollbar index markers", () => {
 		assert.ok(visible[2].includes("●"), `turnEnd marker on track row 2: ${visible[2]}`);
 		assert.ok(!visible[1].includes("●"), "no turnEnd marker one row early");
 	});
+
+	it("finds each marker once when the scroll content is a Container", () => {
+		class MarkedContainer extends Container {
+			readonly scrollbarMarkerKind = "turnEnd";
+			readonly scrollbarMarkerAnchor = "bottom" as const;
+		}
+		const turn = new MarkedContainer();
+		turn.addChild(new Text("answer 1\nanswer 2", 0, 0));
+		const chat = new Container();
+		chat.addChild(new MarkedText("first", "user"));
+		chat.addChild(turn);
+		chat.addChild(new MarkedText("second", "user"));
+		const content = new Container();
+		content.addChild(new Text("header 1\nheader 2", 0, 0));
+		content.addChild(chat);
+		const scrollView = new ScrollView(content, {
+			scrollbar: "always",
+			scrollbarMarkerStyles: { user: (text) => text, turnEnd: (text) => text },
+		});
+		const paintedRows = () =>
+			scrollView.scrollbarPaintedMarkers.map(({ kind, contentRow }) => ({ kind, contentRow }));
+		const expected = [
+			{ kind: "user", contentRow: 2 },
+			{ kind: "turnEnd", contentRow: 4 },
+			{ kind: "user", contentRow: 5 },
+		];
+
+		const first = renderLayoutFrame(scrollView, 12, 4, () => {});
+		assert.deepStrictEqual(paintedRows(), expected);
+
+		// Rows are content rows, so a scrolled frame that reuses the rendered output keeps them.
+		scrollView.scrollTo(2);
+		renderLayoutFrame(scrollView, 12, 4, () => {}, first.renderCache);
+		assert.deepStrictEqual(paintedRows(), expected);
+	});
 });
