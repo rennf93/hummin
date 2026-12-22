@@ -1,13 +1,6 @@
 import type { ScrollView } from "@earendil-works/pi-tui";
 import { theme } from "./theme/theme.ts";
 
-/** A scrollbar marker dot painted on the transcript viewport. */
-export interface TranscriptMarker {
-	trackRow: number;
-	contentRow: number;
-	kind: string;
-}
-
 export type MarkerJumpDirection = "previous" | "next";
 
 /** Scrollbar marker colors by marker kind (evaluated lazily so theme switches apply). */
@@ -18,38 +11,29 @@ export const SCROLLBAR_MARKER_STYLES: Record<string, (text: string) => string> =
 };
 
 /**
- * Find the marker to scroll to when jumping to the previous/next marker.
- * "previous" = largest contentRow strictly below scrollTop + 1; "next" = smallest contentRow strictly above scrollTop. Returns undefined when no target exists.
+ * Scroll positions the jumps stop at. A prompt or system message is aligned to the viewport top. A turn end is aligned
+ * to the bottom, and is a stop only when its turn is too tall to be on the same screen as the message above it.
  */
-export function findMarkerJumpTarget(
-	markers: ReadonlyArray<TranscriptMarker>,
-	scrollTop: number,
-	direction: MarkerJumpDirection,
-): TranscriptMarker | undefined {
-	let best: TranscriptMarker | undefined;
-	for (const marker of markers) {
-		const candidate = direction === "previous" ? marker.contentRow < scrollTop + 1 : marker.contentRow > scrollTop;
-		if (!candidate) continue;
-		if (
-			best === undefined ||
-			(direction === "previous" ? marker.contentRow > best.contentRow : marker.contentRow < best.contentRow)
-		) {
-			best = marker;
-		}
-	}
-	return best;
+function markerStops({ scrollbarMarkers, viewportHeight, maxScrollTop }: ScrollView): number[] {
+	const messageRows = scrollbarMarkers.filter(({ kind }) => kind !== "turnEnd").map(({ contentRow }) => contentRow);
+	const turnEndTops = scrollbarMarkers
+		.filter(({ kind }) => kind === "turnEnd")
+		.map(({ contentRow }) => contentRow - viewportHeight + 1)
+		.filter((top) => !messageRows.some((row) => row >= top && row < top + viewportHeight));
+	return [...messageRows, ...turnEndTops].map((top) => Math.max(0, Math.min(maxScrollTop, top)));
 }
 
+/** Scroll to the nearest stop before or after the current position. */
 export function jumpToMarker(transcript: ScrollView | undefined, direction: MarkerJumpDirection): void {
 	if (!transcript) {
 		return;
 	}
-	const target = findMarkerJumpTarget(transcript.scrollbarPaintedMarkers, transcript.scrollTop, direction);
-	if (target === undefined) {
+	const { scrollTop } = transcript;
+	const stops = markerStops(transcript).filter((top) =>
+		direction === "previous" ? top < scrollTop : top > scrollTop,
+	);
+	if (stops.length === 0) {
 		return;
 	}
-	// Turn-end markers align to the viewport bottom so the end of the turn is visible; user/system markers align their message to the top.
-	const top =
-		target.kind === "turnEnd" ? Math.max(0, target.contentRow - transcript.viewportHeight + 1) : target.contentRow;
-	transcript.scrollTo(top, { disableFollow: true });
+	transcript.scrollTo(direction === "previous" ? Math.max(...stops) : Math.min(...stops), { disableFollow: true });
 }
