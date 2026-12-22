@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### New Features
+
+- **New models**: Claude Opus 5.6, Claude Sonnet 5.6 and GPT-6.3 Astra.
+- **Faster long sessions**: typing, scrolling and streaming take much less CPU and memory in long transcripts. Streaming a 30 KB answer into a 4,500-entry session takes 19 s of CPU instead of 30 s.
+- **Better llama.cpp support**: `/model` also lists unloaded models from the Hugging Face cache and `--models-dir`, labels where each one comes from, and offers the thinking levels the model's chat template reports. See [llama-cpp.md](docs/llama-cpp.md#manage-models).
+- **Fullscreen scrollbar markers**: dots show where prompts, turn ends and system messages are, and `ctrl+alt+up` / `ctrl+alt+down` jump between them.
+
 ### Breaking Changes
 
 - The `codemode` tool's `reachesTools` returns no tools: its scripts wait for tools that are still coming through pending namespaces, so an extension that registers tools late from its `tool_call` handler no longer learns which tools a script names. Declare such tools' namespace with `pi.registerPendingNamespace()` instead

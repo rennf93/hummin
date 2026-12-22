@@ -41,6 +41,8 @@ Run repository commands from the repo root (two directories above this skill), u
    ```
    If the test suite already passed in `npm run release:local` and only fails from machine load, `PI_RELEASE_SKIP_TESTS=1` skips `./test.sh` in the release script; checks and the packed install check still run. Use it only with the user's approval.
 
+   The script stops unless the CI run on main's newest commit is green. When GitHub has no macOS machines, `HUMMIN_RELEASE_WITHOUT_MACOS_CI=1` accepts a run whose only missing jobs are macOS jobs that never started; a job that ran and failed, or any Linux job that is not green, still stops the release. Use it only with the user's approval.
+
    Use `npm_config_min_release_age=0` only for the release command. The repo's normal npm age gate can otherwise block the release lockfile refresh when the current workspace package version was published recently. Review any lockfile or install lock diffs the release creates before push.
 
    The release script pins the newest published model catalog for Nix (`nix/model-catalog.json`) and builds the checkout with it as the Nix build does (it fails if that catalog predates main's model changes; publish one first), bumps all package versions, updates changelogs, regenerates release artifacts, runs `npm run check`, commits `Release vX.Y.Z`, tags `vX.Y.Z`, adds fresh `## [Unreleased]` changelog sections, commits `Add [Unreleased] section for next cycle`, then pushes `main` and the tag. Do not rerun the release script after a tag was pushed.

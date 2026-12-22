@@ -24,6 +24,7 @@ import { execSync, spawnSync } from "node:child_process";
 import { childEnv } from "./npm-command.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { macosJobsWithoutMachine } from "./release-ci-status.mjs";
 import { getPublicWorkspacePackages } from "./release-packages.mjs";
 import { hydrateModelCatalogBytes, updateModelCatalogPin } from "./update-model-catalog-pin.mjs";
 
@@ -301,7 +302,7 @@ if (headSha !== originSha) {
 	process.exit(1);
 }
 const ciRunsJson = run(
-	`gh run list --workflow ci.yml --branch main --commit ${headSha} --json status,conclusion`,
+	`gh run list --workflow ci.yml --branch main --commit ${headSha} --json databaseId,status,conclusion`,
 	{ silent: true },
 );
 const ciRuns = JSON.parse(ciRunsJson);
@@ -310,11 +311,22 @@ if (!latestCiRun) {
 	console.error(`Error: no CI run found for ${headSha}. Push main and wait for the CI workflow to finish before releasing.`);
 	process.exit(1);
 }
-if (latestCiRun.status !== "completed" || latestCiRun.conclusion !== "success") {
+const ciIsGreen = latestCiRun.status === "completed" && latestCiRun.conclusion === "success";
+// hummin: opt-in only. GitHub runs out of macOS machines (actions/runner-images#15291); this
+// releases without the macOS jobs that never got one. Any other job that is not green still stops it.
+const missingMacosJobs =
+	!ciIsGreen && process.env.HUMMIN_RELEASE_WITHOUT_MACOS_CI === "1"
+		? macosJobsWithoutMachine(JSON.parse(run(`gh run view ${latestCiRun.databaseId} --json jobs`, { silent: true })).jobs)
+		: [];
+if (!ciIsGreen && missingMacosJobs.length === 0) {
 	console.error(`Error: latest CI run on ${headSha} is ${latestCiRun.status}/${latestCiRun.conclusion ?? "none"}. Only release from a green main: wait for CI (gh run watch) or fix the failure first.`);
 	process.exit(1);
 }
-console.log(`  CI is green on ${headSha.slice(0, 12)}\n`);
+console.log(
+	ciIsGreen
+		? `  CI is green on ${headSha.slice(0, 12)}\n`
+		: `  WARNING: releasing ${headSha.slice(0, 12)} without these macOS CI jobs, which never got a machine: ${missingMacosJobs.join(", ")}\n`,
+);
 
 // 2. Verify npm package registration before modifying the worktree.
 assertPackagesAreRegisteredWithNpm();
