@@ -5040,6 +5040,26 @@ describe("Editor auto-pairing", () => {
 		assert.strictEqual(editor.getText(), "(foo))");
 	});
 
+	it("refreshes an open completion menu after pairing and after skipping a closer", async () => {
+		const editor = new Editor(createTestTUI(), defaultEditorTheme);
+		const prefixes: string[] = [];
+		editor.setAutocompleteProvider({
+			async getSuggestions(lines, cursorLine, cursorCol) {
+				const prefix = lines[cursorLine]!.slice(0, cursorCol);
+				prefixes.push(prefix);
+				return { items: ["a", "b"].map((value) => ({ value, label: value })), prefix };
+			},
+			applyCompletion: (lines, cursorLine, cursorCol) => ({ lines, cursorLine, cursorCol }),
+		});
+		editor.handleInput("/");
+		for (const key of ["\t", '"', '"']) {
+			editor.handleInput(key);
+			await flushAutocomplete();
+		}
+		assert.strictEqual(editor.getText(), '/""');
+		assert.deepStrictEqual(prefixes.slice(-2), ['/"', '/""']);
+	});
+
 	it("does not auto-pair an apostrophe inside a word", () => {
 		const editor = new Editor(createTestTUI(), defaultEditorTheme);
 		type(editor, "don");

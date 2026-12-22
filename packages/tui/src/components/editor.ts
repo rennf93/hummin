@@ -1205,6 +1205,7 @@ export class Editor implements Component, Focusable {
 		if (after === char && Editor.PAIRED_CLOSERS.includes(char)) {
 			this.setCursorCol(col + 1);
 			this.tui.requestRender();
+			if (this.autocompleteState) this.updateAutocomplete();
 			return true;
 		}
 
@@ -1226,6 +1227,7 @@ export class Editor implements Component, Focusable {
 		this.state.lines[this.state.cursorLine] = line.slice(0, col) + char + closer + line.slice(col);
 		this.setCursorCol(col + 1);
 		if (this.onChange) this.onChange(this.getText());
+		if (this.autocompleteState) this.updateAutocomplete();
 		return true;
 	}
 
