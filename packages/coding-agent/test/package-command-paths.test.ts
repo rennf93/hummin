@@ -1288,7 +1288,7 @@ else {
 		mkdirSync(fakeBinDir, { recursive: true });
 		writeFileSync(
 			join(selfPackageDir, "package.json"),
-			JSON.stringify({ name: PACKAGE_NAME, version: VERSION, bin: { pi: "dist/bundle/cli.js" } }),
+			JSON.stringify({ name: PACKAGE_NAME, version: VERSION, bin: { [APP_NAME]: "dist/bundle/cli.js" } }),
 		);
 		writeFileSync(launcherPath, "#!/usr/bin/env bun\nold();\n");
 		chmodSync(launcherPath, 0o755);
@@ -1329,7 +1329,7 @@ ln '${cachedLauncherPath}' '${launcherPath}'
 			expect(readFileSync(cachedLauncherPath, "utf-8")).toBe("#!/usr/bin/env node\nnew();\n");
 			const stdout = logSpy.mock.calls.map(([message]) => String(message)).join("\n");
 			expect(stdout).toContain(`Kept #!/usr/bin/env bun in ${launcherPath}`);
-			expect(stdout).toContain(`Updated pi from ${VERSION} to ${targetVersion}`);
+			expect(stdout).toContain(`Updated ${APP_NAME} from ${VERSION} to ${targetVersion}`);
 		} finally {
 			logSpy.mockRestore();
 			errorSpy.mockRestore();
