@@ -4,6 +4,7 @@ import type { MarkdownTransformer } from "../../../core/extensions/types.ts";
 import { getMarkdownTheme, theme } from "../theme/theme.ts";
 import { keyText } from "./keybinding-hints.ts";
 import { createMarkdownTransform } from "./markdown-transform.ts";
+import { OSC133_ZONE_END, OSC133_ZONE_FINAL, OSC133_ZONE_START } from "./user-message.ts";
 
 /**
  * Component that renders a skill invocation message with collapsed/expanded state.
@@ -11,7 +12,7 @@ import { createMarkdownTransform } from "./markdown-transform.ts";
  * Only renders the skill block itself - user message is rendered separately.
  */
 export class SkillInvocationMessageComponent extends Box {
-	/** Unset for a skill run with arguments: the user message rendered below it has the marker. */
+	/** Unset for a skill run with arguments: the user message rendered below it has the marker and the prompt zone. */
 	readonly scrollbarMarkerKind: "user" | undefined;
 	private expanded = false;
 	private skillBlock: ParsedSkillBlock;
@@ -19,6 +20,7 @@ export class SkillInvocationMessageComponent extends Box {
 	private markdownTransformers: readonly MarkdownTransformer[];
 	private messageId?: string;
 	private timestamp?: string;
+	private zoneLines?: { source: readonly string[]; lines: string[] };
 
 	constructor(
 		skillBlock: ParsedSkillBlock,
@@ -50,6 +52,22 @@ export class SkillInvocationMessageComponent extends Box {
 	override invalidate(): void {
 		super.invalidate();
 		this.updateDisplay();
+	}
+
+	override render(width: number): readonly string[] {
+		const lines = super.render(width);
+		if (this.scrollbarMarkerKind === undefined || lines.length === 0) {
+			return lines;
+		}
+
+		// Box output is shared across frames; copy it once per change instead of mutating it.
+		if (this.zoneLines?.source !== lines) {
+			const zoned = [...lines];
+			zoned[0] = OSC133_ZONE_START + zoned[0];
+			zoned[zoned.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + zoned[zoned.length - 1];
+			this.zoneLines = { source: lines, lines: zoned };
+		}
+		return this.zoneLines.lines;
 	}
 
 	private updateDisplay(): void {

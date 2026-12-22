@@ -8,6 +8,9 @@ import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
 const WIDTH = 80;
+const OSC133_ZONE_START = "\x1b]133;A\x07";
+const OSC133_ZONE_END = "\x1b]133;B\x07";
+const OSC133_ZONE_FINAL = "\x1b]133;C\x07";
 
 function renderText(component: Box): string {
 	return stripAnsi(component.render(WIDTH).join("\n"));
@@ -98,6 +101,22 @@ describe("collapsible message components", () => {
 		);
 		chat.render(WIDTH);
 		expect(chat.renderMarkers).toEqual(markers);
+	});
+
+	test("puts one prompt zone around a skill run without arguments, collapsed and expanded", () => {
+		const skill = { name: "example-skill", location: "/tmp/example-skill.md", content: "skill details" };
+		const component = new SkillInvocationMessageComponent({ ...skill, userMessage: undefined });
+		for (const expanded of [false, true]) {
+			component.setExpanded(expanded);
+			component.render(WIDTH);
+			const lines = component.render(WIDTH);
+			expect(lines[0]!.startsWith(OSC133_ZONE_START)).toBe(true);
+			expect(lines.at(-1)!.startsWith(OSC133_ZONE_END + OSC133_ZONE_FINAL)).toBe(true);
+			expect(lines.join("\n").split("\x1b]133;")).toHaveLength(4);
+		}
+
+		const withArguments = new SkillInvocationMessageComponent({ ...skill, userMessage: "do it" });
+		expect(withArguments.render(WIDTH).join("\n")).not.toContain("\x1b]133;");
 	});
 
 	describe("Markdown transformers", () => {

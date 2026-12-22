@@ -3,9 +3,9 @@ import type { MarkdownTransformer } from "../../../core/extensions/types.ts";
 import { getMarkdownTheme, theme } from "../theme/theme.ts";
 import { createMarkdownTransform } from "./markdown-transform.ts";
 
-const OSC133_ZONE_START = "\x1b]133;A\x07";
-const OSC133_ZONE_END = "\x1b]133;B\x07";
-const OSC133_ZONE_FINAL = "\x1b]133;C\x07";
+export const OSC133_ZONE_START = "\x1b]133;A\x07";
+export const OSC133_ZONE_END = "\x1b]133;B\x07";
+export const OSC133_ZONE_FINAL = "\x1b]133;C\x07";
 
 /** Compact local timestamp tag, e.g. "14:32" today, "2026-09-15 14:32" otherwise. */
 export function formatMessageTimestamp(timestamp: number, now = new Date()): string {
