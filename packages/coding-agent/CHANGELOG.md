@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Updated `semver` to 7.8.6, which fixes a regular expression denial of service in range parsing ([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6))
+
 ## [1.13.2] - 2026-12-05
 
 ### Breaking Changes
