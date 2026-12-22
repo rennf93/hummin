@@ -29,6 +29,8 @@ export class ScrollView extends Container {
 	readonly scrollbarTrackStyle: (text: string) => string;
 	readonly scrollbarThumbStyle: (text: string) => string;
 	readonly scrollbarMarkerStyles: Record<string, (text: string) => string>;
+	/** Styled markers of the content at the last layout, also while the scrollbar is not shown. */
+	scrollbarMarkers: Array<{ contentRow: number; kind: string }> = [];
 	/** Marker dots painted during the last layout: track-relative row plus content row. */
 	scrollbarPaintedMarkers: Array<{ trackRow: number; contentRow: number; kind: string }> = [];
 	/** Track-relative row currently hovered by the pointer, if any (set by alt-screen hover logic). */
@@ -78,6 +80,10 @@ export class ScrollView extends Container {
 
 	get scrollTop(): number {
 		return this.currentScrollTop;
+	}
+
+	get maxScrollTop(): number {
+		return Math.max(0, this.contentHeight - this.currentViewportHeight);
 	}
 
 	get isFollowingEnd(): boolean {

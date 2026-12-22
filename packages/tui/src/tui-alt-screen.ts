@@ -1154,8 +1154,9 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 		// Click on a marker dot (marker column): jump to the marked row. User and
 		// system markers align their message to the viewport top; turn-end markers
 		// align to the viewport bottom so the end of the turn is on screen.
+		// The last marker of a track row is drawn on top, so it is the one the user clicked.
 		const pressRow = event.y - target.geometry.trackTop;
-		const marker = target.scrollView.scrollbarPaintedMarkers.find((m) => m.trackRow === pressRow);
+		const marker = target.scrollView.scrollbarPaintedMarkers.findLast((m) => m.trackRow === pressRow);
 		if (marker && event.x === target.geometry.markerColumn) {
 			const alignBottom = marker.kind === "turnEnd";
 			const top = alignBottom

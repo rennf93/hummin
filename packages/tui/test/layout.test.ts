@@ -7,7 +7,7 @@ import { Text } from "../src/components/text.ts";
 import { VStack } from "../src/components/v-stack.ts";
 import { renderLayoutFrame } from "../src/layout.ts";
 import { encodeKitty, registerKittyImageMetadata } from "../src/terminal-image.ts";
-import { type Component, Container } from "../src/tui.ts";
+import { type Component, Container, CURSOR_MARKER } from "../src/tui.ts";
 import { stripTerminalSequences } from "../src/utils.ts";
 
 function visibleLines(lines: string[]): string[] {
@@ -655,4 +655,100 @@ describe("scrollbar index markers", () => {
 		assert.ok(visible[2].includes("●"), `turnEnd marker on track row 2: ${visible[2]}`);
 		assert.ok(!visible[1].includes("●"), "no turnEnd marker one row early");
 	});
+
+	it("finds each marker once when the scroll content is a Container", () => {
+		class MarkedContainer extends Container {
+			readonly scrollbarMarkerKind = "turnEnd";
+			readonly scrollbarMarkerAnchor = "bottom" as const;
+		}
+		const turn = new MarkedContainer();
+		turn.addChild(new Text("answer 1\nanswer 2", 0, 0));
+		const chat = new Container();
+		chat.addChild(new MarkedText("first", "user"));
+		chat.addChild(turn);
+		chat.addChild(new MarkedText("second", "user"));
+		const content = new Container();
+		content.addChild(new Text("header 1\nheader 2", 0, 0));
+		content.addChild(chat);
+		const scrollView = new ScrollView(content, {
+			scrollbar: "always",
+			scrollbarMarkerStyles: { user: (text) => text, turnEnd: (text) => text },
+		});
+		const paintedRows = () =>
+			scrollView.scrollbarPaintedMarkers.map(({ kind, contentRow }) => ({ kind, contentRow }));
+		const expected = [
+			{ kind: "user", contentRow: 2 },
+			{ kind: "turnEnd", contentRow: 4 },
+			{ kind: "user", contentRow: 5 },
+		];
+
+		const first = renderLayoutFrame(scrollView, 12, 4, () => {});
+		assert.deepStrictEqual(paintedRows(), expected);
+
+		// Rows are content rows, so a scrolled frame that reuses the rendered output keeps them.
+		scrollView.scrollTo(2);
+		renderLayoutFrame(scrollView, 12, 4, () => {}, first.renderCache);
+		assert.deepStrictEqual(paintedRows(), expected);
+	});
+
+	for (const { name, cursor, wrap, expected } of [
+		{
+			name: "the maximum height of their Container",
+			cursor: "",
+			wrap: (container: Container) => container,
+			expected: [{ kind: "user", contentRow: 1 }],
+		},
+		{
+			name: "the maximum height of their Container, around the cursor",
+			cursor: CURSOR_MARKER,
+			wrap: (container: Container) => container,
+			expected: [{ kind: "system", contentRow: 0 }],
+		},
+		{
+			name: "the maximum height of the stack around their Container",
+			cursor: "",
+			wrap: (container: Container) => new VStack([{ component: container, shrink: 0 }]),
+			expected: [{ kind: "user", contentRow: 1 }],
+		},
+		{
+			name: "the maximum height of the stack holding the marked rows",
+			cursor: "",
+			wrap: (container: Container) => new VStack(container.children.map((component) => ({ component, shrink: 0 }))),
+			expected: [{ kind: "user", contentRow: 1 }],
+		},
+	]) {
+		it(`skips markers on rows cut off by ${name}`, () => {
+			const container = new Container();
+			container.addChild(new Text("row 0", 0, 0));
+			container.addChild(new MarkedText("row 1", "user"));
+			container.addChild(new MarkedText("row 2", "system"));
+			container.addChild(new Text(`row 3${cursor}`, 0, 0));
+			const content = new VStack([{ component: wrap(container), maxSize: 2 }, new Text("1\n2\n3\n4", 0, 0)]);
+			const styles = { user: (text: string) => text, system: (text: string) => text };
+			const scrollView = new ScrollView(content, { scrollbar: "always", scrollbarMarkerStyles: styles });
+
+			renderLayoutFrame(scrollView, 20, 4, () => {});
+			assert.deepStrictEqual(scrollView.scrollbarMarkers, expected);
+		});
+	}
+
+	for (const scrollbar of ["auto", "hidden"] as const) {
+		it(`lists the markers while the ${scrollbar} scrollbar is not shown`, () => {
+			const header = new Text("header 1\nheader 2", 0, 0);
+			const content = new Container();
+			content.addChild(header);
+			content.addChild(new MarkedText("prompt", "user"));
+			content.addChild(new MarkedText("unstyled", "other"));
+			content.addChild(new Text("answer 1\nanswer 2\nanswer 3", 0, 0));
+			const scrollView = new ScrollView(content, { scrollbar, scrollbarMarkerStyles: { user: (text) => text } });
+
+			renderLayoutFrame(scrollView, 12, 4, () => {});
+			assert.strictEqual(scrollView.isScrollbarVisible, false);
+			assert.deepStrictEqual(scrollView.scrollbarMarkers, [{ kind: "user", contentRow: 2 }]);
+
+			content.removeChild(header);
+			renderLayoutFrame(scrollView, 12, 4, () => {});
+			assert.deepStrictEqual(scrollView.scrollbarMarkers, [{ kind: "user", contentRow: 0 }]);
+		});
+	}
 });

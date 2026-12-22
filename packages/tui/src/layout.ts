@@ -2,7 +2,7 @@ import type { ScrollView } from "./components/scroll-view.ts";
 import { allocateStackSizes, visibleStackEntries } from "./components/stack.ts";
 import { getLayoutNode } from "./layout-node.ts";
 import { cropKittyImageLine, getKittyImageMetadata, getMaxKittyImageRows, isImageLine } from "./terminal-image.ts";
-import { type Component, CURSOR_MARKER, compositeTuiLine } from "./tui.ts";
+import { type Component, Container, CURSOR_MARKER, compositeTuiLine } from "./tui.ts";
 import {
 	extractAnsiCode,
 	getActiveBackgroundAnsi,
@@ -320,24 +320,45 @@ export function getScrollbarGeometry(box: LayoutBox, includeHiddenAuto = false):
  * Collect scrollbar index markers from the scroll content's layout tree.
  * Positions are content-space rows (screen row + scrollTop offset).
  */
-function collectScrollbarMarkers(box: LayoutBox, contentTopScreenRow: number): Array<{ kind: string; row: number }> {
-	const markers: Array<{ kind: string; row: number }> = [];
-	const visit = (node: LayoutBox): void => {
+function collectScrollbarMarkers(
+	box: LayoutBox,
+	contentTopScreenRow: number,
+): Array<{ kind: string; contentRow: number }> {
+	const markers: Array<{ kind: string; contentRow: number }> = [];
+	const visit = (node: LayoutBox, parentTop: number, parentBottom: number): void => {
+		// Rows that this box or one around it cuts off are not shown, so they get no marker.
+		const top = Math.max(parentTop, node.rect.y);
+		const bottom = Math.min(parentBottom, node.rect.y + node.rect.height);
+		const add = (kind: string, row: number): void => {
+			if (row >= top && row < bottom) markers.push({ kind, contentRow: row - contentTopScreenRow });
+		};
 		const kind = node.component?.scrollbarMarkerKind;
 		if (typeof kind === "string") {
 			const anchoredBottom = node.component?.scrollbarMarkerAnchor === "bottom";
-			const row = anchoredBottom ? node.rect.y + node.rect.height - 1 : node.rect.y;
-			markers.push({ kind, row: row - contentTopScreenRow });
+			add(kind, anchoredBottom ? node.rect.y + node.rect.height - 1 : node.rect.y);
 		}
-		for (const child of node.children) visit(child);
+		// A plain Container is a leaf here: its descendants have no boxes, only the markers its render collected.
+		if (node.lines && node.component instanceof Container) {
+			for (const marker of node.component.renderMarkers) {
+				add(marker.kind, node.rect.y + marker.row - (node.lineOffset ?? 0));
+			}
+		}
+		for (const child of node.children) visit(child, top, bottom);
 	};
-	for (const child of box.children) visit(child);
+	for (const child of box.children) visit(child, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY);
 	return markers;
 }
 
 function paintScrollbar(box: LayoutBox, screen: string[], totalWidth: number): void {
+	if (!box.scrollView) return;
+	// Keyboard jumps use the markers too, so list them even when the scrollbar is not shown.
+	const markerStyles = box.scrollView.scrollbarMarkerStyles;
+	const markers = collectScrollbarMarkers(box, box.rect.y - box.scrollView.scrollTop).filter(
+		(marker) => markerStyles[marker.kind],
+	);
+	box.scrollView.scrollbarMarkers = markers;
 	const geometry = getScrollbarGeometry(box);
-	if (!geometry || !box.scrollView) return;
+	if (!geometry) return;
 
 	for (let offset = 0; offset < geometry.trackHeight; offset++) {
 		const row = geometry.trackTop + offset;
@@ -356,21 +377,18 @@ function paintScrollbar(box: LayoutBox, screen: string[], totalWidth: number): v
 	}
 
 	// Index markers: one dot per marked component, positioned proportionally in the track.
-	const markerStyles = box.scrollView.scrollbarMarkerStyles;
-	const markerKinds = Object.keys(markerStyles);
 	const paintedMarkers: Array<{ trackRow: number; contentRow: number; kind: string }> = [];
 	box.scrollView.scrollbarPaintedMarkers = paintedMarkers;
-	if (markerKinds.length === 0 || geometry.trackHeight === 0) return;
-	const contentTopScreenRow = box.rect.y - box.scrollView.scrollTop;
-	const markers = collectScrollbarMarkers(box, contentTopScreenRow);
 	const contentHeight = Math.max(1, box.children[0]?.rect.height ?? 1);
 	const maxTrackRow = geometry.trackHeight - 1;
 
 	for (const marker of markers) {
-		const style = markerStyles[marker.kind];
-		if (!style) continue;
-		const trackOffset = Math.max(0, Math.min(maxTrackRow, Math.round((marker.row / contentHeight) * maxTrackRow)));
-		paintedMarkers.push({ trackRow: trackOffset, contentRow: marker.row, kind: marker.kind });
+		const style = markerStyles[marker.kind]!;
+		const trackOffset = Math.max(
+			0,
+			Math.min(maxTrackRow, Math.round((marker.contentRow / contentHeight) * maxTrackRow)),
+		);
+		paintedMarkers.push({ trackRow: trackOffset, contentRow: marker.contentRow, kind: marker.kind });
 		const trackRow = geometry.trackTop + trackOffset;
 		if (
 			trackRow < box.clip.y ||
