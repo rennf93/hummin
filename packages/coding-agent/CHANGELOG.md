@@ -86,6 +86,8 @@
 - Fixed an invalid `keybindings.json` being ignored without a message: startup now shows a warning with the file and the parse error, as for `settings.json` ([#12818](https://github.com/earendil-works/pi/pull/12818))
 - Fixed an open completion menu going stale when a typed character was auto-paired or typed over its closing pair (`@src/(`): the menu now updates for the new text
 - Updated `semver` to 7.8.6, which fixes a regular expression denial of service in range parsing ([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6))
+- Fixed the fullscreen scrollbar never showing its dots for user messages, turn ends and system messages, and `ctrl+alt+up` / `ctrl+alt+down` doing nothing. They now move one stop per press, also with the scrollbar on `auto` or `hidden` ([#70](https://github.com/rennf93/hummin/pull/70))
+- Fixed skill runs without arguments (`/skill:<name>`) having no scrollbar dot and being skipped by `ctrl+up` / `ctrl+down` in fullscreen ([#70](https://github.com/rennf93/hummin/pull/70))
 
 ## [1.13.2] - 2026-12-05
 
