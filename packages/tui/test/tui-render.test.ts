@@ -163,17 +163,23 @@ describe("TUI render scheduling", () => {
 		tui.stop();
 	});
 
-	it("does not space out frames after a single slow frame", async () => {
+	for (const { name, costs, limitMs } of [
 		// The median of the last five costs is 2 ms; their average would make the interval about 70 ms.
-		const { tui, component, lastFrameStart } = startSlowTui([160, 2, 2, 2, 2]);
+		{ name: "among fast ones", costs: [160, 2, 2, 2, 2], limitMs: 50 },
+		// The first frame of a session is often the slowest: a 45 ms one alone would make the interval 90 ms.
+		{ name: "right after the start", costs: [45], limitMs: 75 },
+	]) {
+		it(`does not space out frames after a single slow frame ${name}`, async () => {
+			const { tui, component, lastFrameStart } = startSlowTui(costs);
 
-		component.lines = ["next"];
-		tui.requestRender();
-		const frameAt = await waitForRenderOf(component);
+			component.lines = ["next"];
+			tui.requestRender();
+			const frameAt = await waitForRenderOf(component);
 
-		assert.ok(frameAt - lastFrameStart < 50, `content frame after ${frameAt - lastFrameStart} ms`);
-		tui.stop();
-	});
+			assert.ok(frameAt - lastFrameStart < limitMs, `content frame after ${frameAt - lastFrameStart} ms`);
+			tui.stop();
+		});
+	}
 
 	it("renders a view change at the minimum interval after expensive frames", async () => {
 		const { tui, component, lastFrameStart } = startSlowTui();

@@ -1492,7 +1492,9 @@ export abstract class TuiBase extends Container implements TUI {
 	}
 
 	private getRenderInterval(): number {
-		if (this.viewChangeRequested || this.frameCosts.length === 0) return TuiBase.MIN_RENDER_INTERVAL_MS;
+		// Until there are five costs, one slow frame could still decide the median, such as the first one of a session.
+		const sampling = this.frameCosts.length < TuiBase.FRAME_COST_SAMPLES;
+		if (this.viewChangeRequested || sampling) return TuiBase.MIN_RENDER_INTERVAL_MS;
 		const sorted = [...this.frameCosts].sort((a, b) => a - b);
 		const interval = 2 * sorted[Math.floor(sorted.length / 2)]!;
 		return Math.min(TuiBase.MAX_RENDER_INTERVAL_MS, Math.max(TuiBase.MIN_RENDER_INTERVAL_MS, interval));
