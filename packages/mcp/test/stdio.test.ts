@@ -144,8 +144,9 @@ describe("StdioTransport", () => {
 				new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3_000)),
 			]);
 			expect(closed).toBe(true);
-			// The deadline: the stdin grace (capped at closeTimeoutMs) plus closeTimeoutMs.
-			expect(Date.now() - startedAt).toBeGreaterThanOrEqual(200);
+			// The deadline: the stdin grace (capped at closeTimeoutMs) plus closeTimeoutMs, 200 ms in all.
+			// Timers can end a millisecond early by Date.now(), so leave some slack.
+			expect(Date.now() - startedAt).toBeGreaterThanOrEqual(190);
 			expect(closeEvents).toBe(1);
 			expect(isAlive(helper as number)).toBe(true);
 		} finally {
