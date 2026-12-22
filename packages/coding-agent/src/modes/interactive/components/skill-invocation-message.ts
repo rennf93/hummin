@@ -11,6 +11,8 @@ import { createMarkdownTransform } from "./markdown-transform.ts";
  * Only renders the skill block itself - user message is rendered separately.
  */
 export class SkillInvocationMessageComponent extends Box {
+	/** Unset for a skill run with arguments: the user message rendered below it has the marker. */
+	readonly scrollbarMarkerKind: "user" | undefined;
 	private expanded = false;
 	private skillBlock: ParsedSkillBlock;
 	private markdownTheme: MarkdownTheme;
@@ -27,6 +29,7 @@ export class SkillInvocationMessageComponent extends Box {
 		timestamp?: string,
 	) {
 		super(outputPad, 1, (t) => theme.bg("customMessageBg", t));
+		this.scrollbarMarkerKind = skillBlock.userMessage ? undefined : "user";
 		this.skillBlock = skillBlock;
 		this.markdownTheme = markdownTheme;
 		this.markdownTransformers = markdownTransformers;

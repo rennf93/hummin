@@ -1,4 +1,4 @@
-import type { Box, TuiMouseEvent } from "@earendil-works/pi-tui";
+import { type Box, Container, Text, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { MarkdownTransformContext, MarkdownTransformer } from "../src/core/extensions/types.ts";
 import { BranchSummaryMessageComponent } from "../src/modes/interactive/components/branch-summary-message.ts";
@@ -80,6 +80,24 @@ describe("collapsible message components", () => {
 		expect(renderText(component)).toContain("skill details");
 		clickRow(component, "[skill]");
 		expect(renderText(component)).not.toContain("skill details");
+	});
+
+	test.each([
+		{ name: "marks a skill run without arguments", userMessage: undefined, markers: [{ row: 1, kind: "user" }] },
+		{ name: "leaves the marker to the message below a skill run with arguments", userMessage: "do it", markers: [] },
+	])("$name", ({ userMessage, markers }) => {
+		const chat = new Container();
+		chat.addChild(new Text("previous reply", 0, 0));
+		chat.addChild(
+			new SkillInvocationMessageComponent({
+				name: "example-skill",
+				location: "/tmp/example-skill.md",
+				content: "skill details",
+				userMessage,
+			}),
+		);
+		chat.render(WIDTH);
+		expect(chat.renderMarkers).toEqual(markers);
 	});
 
 	describe("Markdown transformers", () => {
