@@ -95,13 +95,16 @@ describe("uuidv7", () => {
 	it("costs a flat string and a few numbers per id (cost guard)", () => {
 		for (let warm = 0; warm < 2_000; warm++) uuidv7();
 		const profiler = new GCProfiler();
-		profiler.start();
+		// Both readings are taken while the profiler is off, as in plain-json.test.ts: a collection beside them then
+		// lowers the sum, where it would otherwise add the garbage of earlier tests to it.
 		const before = getHeapStatistics().used_heap_size;
+		profiler.start();
 		let length = 0;
 		for (let round = 0; round < 10_000; round++) length += uuidv7().length;
+		const collections = profiler.stop().statistics;
 		const after = getHeapStatistics().used_heap_size;
 		let freed = 0;
-		for (const collection of profiler.stop().statistics) {
+		for (const collection of collections) {
 			freed += collection.beforeGC.heapStatistics.usedHeapSize - collection.afterGC.heapStatistics.usedHeapSize;
 		}
 		expect(length).toBe(360_000);
