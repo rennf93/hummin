@@ -5,7 +5,7 @@ import type { Theme } from "../../modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../../utils/ansi.ts";
 import { resolvePath, shortenHomePath } from "../../utils/paths.ts";
 import { sanitizeBinaryOutput } from "../../utils/shell.ts";
-import type { ToolRenderContext } from "../extensions/types.ts";
+import type { ToolRenderContext, ToolRenderers } from "../extensions/types.ts";
 
 /**
  * Human-readable tool labels for transcript rows. Each tool keeps its own
@@ -204,6 +204,22 @@ export function toolTimerText(context: ToolRenderContext<ToolTimerState>, isPart
 
 export function invalidArgText(theme: Theme): string {
 	return theme.fg("error", "[invalid arg]");
+}
+
+/**
+ * Renderers for a tool that works in its own `cwd` (`customCwd`). A row's context carries the session's folder, so its
+ * links and edit preview would otherwise show other files than the tool touches.
+ */
+export function renderersInCwd(
+	{ renderCall, renderResult }: ToolRenderers,
+	cwd: string,
+): Pick<ToolRenderers, "renderCall" | "renderResult"> {
+	return {
+		renderCall: renderCall && ((args, theme, context) => renderCall(args, theme, { ...context, cwd })),
+		renderResult:
+			renderResult &&
+			((result, options, theme, context) => renderResult(result, options, theme, { ...context, cwd })),
+	};
 }
 
 export function renderToolPath(

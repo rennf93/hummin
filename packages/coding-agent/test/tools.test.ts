@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
-import type { TUI } from "@earendil-works/pi-tui";
+import { resetCapabilitiesCache, setCapabilities, type TUI } from "@earendil-works/pi-tui";
 import { applyPatch } from "diff";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -23,6 +23,7 @@ import {
 } from "../src/core/tools/edit-diff.ts";
 import { createFindToolDefinition, type FindOperations } from "../src/core/tools/find.ts";
 import { createGrepToolDefinition } from "../src/core/tools/grep.ts";
+import { createToolDefinition } from "../src/core/tools/index.ts";
 import { createLsToolDefinition } from "../src/core/tools/ls.ts";
 import { createReadToolDefinition } from "../src/core/tools/read.ts";
 import { truncateHead } from "../src/core/tools/truncate.ts";
@@ -2394,6 +2395,64 @@ describe("tool cwd resolution", () => {
 			rmSync(customDir, { recursive: true, force: true });
 		}
 	});
+
+	describe("tool rows show the folder the tool works in", () => {
+		let toolDir: string;
+
+		beforeEach(() => {
+			toolDir = join(testDir, "tool");
+			mkdirSync(toolDir);
+			initTheme("dark");
+			setCapabilities({ images: null, trueColor: true, hyperlinks: true });
+		});
+
+		afterEach(() => resetCapabilitiesCache());
+
+		function createRow(name: "read" | "write" | "edit" | "ls", args: object, customCwd: boolean) {
+			const definition = createToolDefinition(name, toolDir, { customCwd });
+			// SAFETY: ToolExecutionComponent only calls ui.requestRender(), which this stub implements.
+			const ui = { requestRender() {} } as TUI;
+			return { definition, row: new ToolExecutionComponent(name, "x", args, {}, definition, ui, testDir) };
+		}
+
+		it.each([
+			["read", true],
+			["read", false],
+			["write", true],
+			["write", false],
+			["edit", true],
+			["edit", false],
+			["ls", true],
+			["ls", false],
+		] as const)("%s links its path with customCwd %s", (name, customCwd) => {
+			const { row } = createRow(name, { path: "a.ts", content: "x" }, customCwd);
+			const link = pathToFileURL(join(customCwd ? toolDir : testDir, "a.ts")).href;
+			expect(row.render(120).join("\n")).toContain(link);
+
+			// The settled row redraws its header with the change counts.
+			const details = { added: 1, removed: 0, diff: "+1 x" };
+			row.updateResult({ content: [{ type: "text", text: "ok" }], details, isError: false });
+			expect(row.render(120).join("\n")).toContain(link);
+		});
+
+		it.each([true, false])("edit previews the file it edits with customCwd %s", async (customCwd) => {
+			writeFileSync(join(toolDir, "a.ts"), "// tool\nvalue = 1\n");
+			writeFileSync(join(testDir, "a.ts"), "// session\nvalue = 1\n");
+			const args = { path: "a.ts", edits: [{ oldText: "value = 1", newText: "value = 2" }] };
+			const { definition, row } = createRow("edit", args, customCwd);
+			row.setExpanded(true);
+			row.setArgsComplete();
+
+			const [edited, untouched] = customCwd ? ["tool", "session"] : ["session", "tool"];
+			const rendered = () => stripVTControlCharacters(row.render(120).join("\n"));
+			await vi.waitFor(() => expect(rendered()).toContain("value = 2"), { interval: 1 });
+			expect(rendered()).toContain(`// ${edited}`);
+			expect(rendered()).not.toContain(`// ${untouched}`);
+
+			await definition.execute("x", args, undefined, undefined, fakeCtx(testDir));
+			expect(readFileSync(join(customCwd ? toolDir : testDir, "a.ts"), "utf-8")).toBe(`// ${edited}\nvalue = 2\n`);
+		});
+	});
 });
 
 describe("edit tool fuzzy matching", () => {
@@ -2772,6 +2831,42 @@ describe("edit tool fuzzy matching", () => {
 				edits: [{ oldText: "    go();\n", newText: "gone();\n" }],
 			}),
 		).rejects.toThrow(/Found 2 occurrences/);
+	});
+
+	it.each([
+		{
+			other: "indentation",
+			content: "a:\n  x = 1\nb:\n x = 1\n",
+			edits: [{ oldText: "  x = 1", newText: "  x = 2" }],
+			expected: "a:\n  x = 2\nb:\n x = 1\n",
+		},
+		{
+			other: "quotes",
+			content: 'say("a")\nsay(\u201ca\u201d)\n',
+			edits: [{ oldText: 'say("a")', newText: 'say("b")' }],
+			expected: 'say("b")\nsay(\u201ca\u201d)\n',
+		},
+	])("should accept a unique exact match when similar text differs in $other", ({ content, edits, expected }) => {
+		expect(applyEditsToNormalizedContent(content, edits, "a.txt").newContent).toBe(expected);
+	});
+
+	it.each([
+		{
+			// The fuzzy edit makes all edits match normalized text. There "foo " only occurs in line 2, not in line 1.
+			reason: "next to a fuzzy edit",
+			content: "foo \nfoo\u00a0bar\n\u201cc\u201d\n",
+			edits: [
+				{ oldText: "foo ", newText: "new " },
+				{ oldText: '"c"', newText: '"d"' },
+			],
+		},
+		{
+			reason: "that overlaps another exact match",
+			content: " }\n}\n}\n}\n  }\n  }\n",
+			edits: [{ oldText: "}\n}\n}\n", newText: "" }],
+		},
+	])("should count similar text for an exact match $reason", ({ content, edits }) => {
+		expect(() => applyEditsToNormalizedContent(content, edits, "a.txt")).toThrow(/Found 2 occurrences/);
 	});
 });
 

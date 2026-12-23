@@ -6,6 +6,7 @@ import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 import { countLineChanges, generateUnifiedPatch } from "./edit-diff.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { resolveToCwd } from "./path-utils.ts";
+import { renderersInCwd } from "./render-utils.ts";
 import { writeRenderers } from "./renderers/write.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { formatSize } from "./truncate.ts";
@@ -136,7 +137,7 @@ export function createWriteToolDefinition(
 				};
 			});
 		},
-		...writeRenderers,
+		...(customCwd ? renderersInCwd(writeRenderers, cwd) : writeRenderers),
 	};
 }
 
