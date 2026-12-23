@@ -5,7 +5,7 @@
 
 import { apply, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
-import { BOUND_LIMIT, type SqliteExecutor } from "../sqlite/index.ts";
+import { BOUND_EQUALS, BOUND_LIMIT, type SqliteExecutor } from "../sqlite/index.ts";
 import { TABLES } from "./schema.ts";
 import type { StagedWrite, Step } from "./step.ts";
 
@@ -310,7 +310,7 @@ const FIND_CURRENT = `SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents}
 	WHERE owner = ? AND namespace = ? AND kind = ? AND key = ? AND retired_at IS NULL`;
 
 const FIND_AT = `SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents}
-	WHERE owner = ? AND namespace = ? AND kind = ? AND key = ? AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?)
+	WHERE owner ${BOUND_EQUALS} AND namespace ${BOUND_EQUALS} AND kind ${BOUND_EQUALS} AND key ${BOUND_EQUALS} AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?)
 	ORDER BY created_at DESC LIMIT 1`;
 
 /** The record at `address` live at `at` (the half-open lifetime `createdAt <= at < retiredAt`), if any. */
@@ -355,7 +355,7 @@ const FIND_ENTRY_CURRENT = `SELECT meta FROM ${TABLES.documents}
 	WHERE owner = ? AND namespace = ? AND kind = ? AND key = ? AND retired_at IS NULL`;
 
 const FIND_ENTRY_AT = `SELECT meta, retired_at FROM ${TABLES.documents}
-	WHERE owner = ? AND namespace = ? AND kind = ? AND key = ? AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?)
+	WHERE owner ${BOUND_EQUALS} AND namespace ${BOUND_EQUALS} AND kind ${BOUND_EQUALS} AND key ${BOUND_EQUALS} AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?)
 	ORDER BY created_at DESC LIMIT 1`;
 
 /** `findDocument` reading only what an adapter keeping its fields in `meta` needs (fewer columns, no record built). */
@@ -378,8 +378,8 @@ type RevisionRow = {
 	readonly content: string;
 };
 
-const LOAD = `SELECT seq, kind, version, content FROM ${TABLES.revisions} WHERE document_id = ? AND seq <= ? AND seq >= (
-	SELECT max(seq) FROM ${TABLES.revisions} WHERE document_id = ? AND kind = 'base' AND seq <= ?) ORDER BY seq`;
+const LOAD = `SELECT seq, kind, version, content FROM ${TABLES.revisions} WHERE document_id ${BOUND_EQUALS} AND seq <= ? AND seq >= (
+	SELECT max(seq) FROM ${TABLES.revisions} WHERE document_id ${BOUND_EQUALS} AND kind = 'base' AND seq <= ?) ORDER BY seq`;
 
 /**
  * Loads `record` at `at`: its newest base at or below it and the deltas after that base up to it, applied once; the
@@ -421,7 +421,7 @@ export async function listDocumentKeys(
 	// The first page has no lower bound: `""` is a key too.
 	const from = after === undefined ? "" : " AND key > ?";
 	const rows = await executor.all<{ readonly key: string }>(
-		`SELECT key FROM ${TABLES.documents} WHERE owner = ? AND namespace = ? AND kind = ?${from}
+		`SELECT key FROM ${TABLES.documents} WHERE owner ${BOUND_EQUALS} AND namespace ${BOUND_EQUALS} AND kind ${BOUND_EQUALS}${from}
 			AND retired_at IS NULL ORDER BY key ${BOUND_LIMIT}`,
 		address.owner,
 		address.namespace,
@@ -437,14 +437,14 @@ export type DocumentScope = { readonly owner: string; readonly namespace: string
 
 /** The statements of `listDocuments`, by its shape: with a kind or not, current or at a point. */
 const LIST = (() => {
-	const from = `SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents} WHERE owner = ? AND namespace = ? AND id > ?`;
+	const from = `SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents} WHERE owner ${BOUND_EQUALS} AND namespace ${BOUND_EQUALS} AND id > ?`;
 	const current = ` AND retired_at IS NULL ORDER BY id ${BOUND_LIMIT}`;
 	const at = ` AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?) ORDER BY id ${BOUND_LIMIT}`;
 	return {
 		current: `${from}${current}`,
 		at: `${from}${at}`,
-		kindCurrent: `${from} AND kind = ?${current}`,
-		kindAt: `${from} AND kind = ?${at}`,
+		kindCurrent: `${from} AND kind ${BOUND_EQUALS}${current}`,
+		kindAt: `${from} AND kind ${BOUND_EQUALS}${at}`,
 	};
 })();
 
@@ -475,14 +475,14 @@ export async function listDocuments(
 /** The statements of `listDocumentEntries`, by shape, as `LIST`'s. */
 const LIST_ENTRIES = (() => {
 	const from = (columns: string) =>
-		`SELECT ${columns} FROM ${TABLES.documents} WHERE owner = ? AND namespace = ? AND id > ?`;
+		`SELECT ${columns} FROM ${TABLES.documents} WHERE owner ${BOUND_EQUALS} AND namespace ${BOUND_EQUALS} AND id > ?`;
 	const current = ` AND retired_at IS NULL ORDER BY id ${BOUND_LIMIT}`;
 	const at = ` AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?) ORDER BY id ${BOUND_LIMIT}`;
 	return {
 		current: `${from("meta")}${current}`,
 		at: `${from("meta, retired_at")}${at}`,
-		kindCurrent: `${from("meta")} AND kind = ?${current}`,
-		kindAt: `${from("meta, retired_at")} AND kind = ?${at}`,
+		kindCurrent: `${from("meta")} AND kind ${BOUND_EQUALS}${current}`,
+		kindAt: `${from("meta, retired_at")} AND kind ${BOUND_EQUALS}${at}`,
 	};
 })();
 
@@ -523,7 +523,7 @@ export async function listHostRecords(
 	limit: number,
 ): Promise<DocumentRecord[]> {
 	const rows = await executor.all<RecordRow>(
-		`SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents} WHERE host = ? AND id > ? AND retired_at IS NULL
+		`SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents} WHERE host ${BOUND_EQUALS} AND id > ? AND retired_at IS NULL
 			ORDER BY id ${BOUND_LIMIT}`,
 		host,
 		after,
@@ -540,7 +540,7 @@ export async function listRevisions(
 	limit: number,
 ): Promise<DocumentRevision[]> {
 	const rows = await executor.all<RevisionRow>(
-		`SELECT seq, kind, version, content FROM ${TABLES.revisions} WHERE document_id = ? AND seq > ? ORDER BY seq ${BOUND_LIMIT}`,
+		`SELECT seq, kind, version, content FROM ${TABLES.revisions} WHERE document_id ${BOUND_EQUALS} AND seq > ? ORDER BY seq ${BOUND_LIMIT}`,
 		id,
 		after,
 		limit,

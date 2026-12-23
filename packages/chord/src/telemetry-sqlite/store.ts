@@ -10,7 +10,7 @@ import type {
 	StoredTrace,
 	TraceQuery,
 } from "@earendil-works/pi-telemetry";
-import { BOUND_LIMIT, type SqliteDatabase, type SqliteValue } from "../sqlite/index.ts";
+import { BOUND_EQUALS, BOUND_LIMIT, type SqliteDatabase, type SqliteValue } from "../sqlite/index.ts";
 
 type SpanRow = {
 	id: string;
@@ -76,7 +76,7 @@ const SPAN_ORDER = "started_us, length(id), id";
 /** The spans of trace `traceId` in start order; `undefined` when none is stored. */
 export async function getTrace(db: SqliteDatabase, traceId: string): Promise<StoredTrace | undefined> {
 	const rows = await db.all<SpanRow>(
-		`SELECT * FROM telemetry_spans WHERE trace_id = ? ORDER BY ${SPAN_ORDER}`,
+		`SELECT * FROM telemetry_spans WHERE trace_id ${BOUND_EQUALS} ORDER BY ${SPAN_ORDER}`,
 		traceId,
 	);
 	return rows.length ? { traceId, spans: rows.map(storedSpan) } : undefined;
@@ -149,7 +149,7 @@ export async function findTraces(
 /** The stored metric rows (per series and 10 s interval) matching `query`. */
 export async function findMetrics(db: SqliteDatabase, query: MetricQuery): Promise<readonly StoredMetric[]> {
 	const params: SqliteValue[] = [query.name];
-	const conditions = ["name = ?"];
+	const conditions = [`name ${BOUND_EQUALS}`];
 	if (query.startMin !== undefined) {
 		conditions.push("interval_ms >= ?");
 		params.push(query.startMin);

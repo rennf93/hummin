@@ -1,7 +1,13 @@
 import type { Context } from "@earendil-works/chord/context";
 import { apply, type Op } from "@earendil-works/chord/delta";
 import type { JsonValue } from "@earendil-works/chord/json";
-import { BOUND_LIMIT, type SqliteDatabase, type SqliteExecutor, type SqliteValue } from "@earendil-works/chord/sqlite";
+import {
+	BOUND_EQUALS,
+	BOUND_LIMIT,
+	type SqliteDatabase,
+	type SqliteExecutor,
+	type SqliteValue,
+} from "@earendil-works/chord/sqlite";
 import { StorageRequestError } from "../../errors.ts";
 import { idFromNumber, seqFromNumber } from "../../ids.ts";
 import type {
@@ -271,11 +277,11 @@ export class SqliteStorage implements Storage {
 		const clauses = [scan.clause];
 		const params: SqliteValue[] = [scan.param];
 		if (query.ownerConversationId !== undefined) {
-			clauses.push("owner_conversation_id = ?");
+			clauses.push(`owner_conversation_id ${BOUND_EQUALS}`);
 			params.push(query.ownerConversationId);
 		}
 		if (query.ownerTaskId !== undefined) {
-			clauses.push("owner_task_id = ?");
+			clauses.push(`owner_task_id ${BOUND_EQUALS}`);
 			params.push(query.ownerTaskId);
 		}
 		params.push(limit + 1);
@@ -368,11 +374,11 @@ export class SqliteStorage implements Storage {
 			const row =
 				upper === undefined
 					? await this.db.get<JsonRow>(
-							`SELECT record FROM ${this.schema.tables.entries} WHERE conversation_id = ? AND head IS NOT NULL ORDER BY id DESC LIMIT 1`,
+							`SELECT record FROM ${this.schema.tables.entries} WHERE conversation_id ${BOUND_EQUALS} AND head IS NOT NULL ORDER BY id DESC LIMIT 1`,
 							conversation.id,
 						)
 					: await this.db.get<JsonRow>(
-							`SELECT record FROM ${this.schema.tables.entries} WHERE conversation_id = ? AND head IS NOT NULL AND id <= ? ORDER BY id DESC LIMIT 1`,
+							`SELECT record FROM ${this.schema.tables.entries} WHERE conversation_id ${BOUND_EQUALS} AND head IS NOT NULL AND id <= ? ORDER BY id DESC LIMIT 1`,
 							conversation.id,
 							upper,
 						);
@@ -396,7 +402,7 @@ export class SqliteStorage implements Storage {
 		if (after !== undefined) upper = Math.min(upper ?? Number.MAX_SAFE_INTEGER, after - 1);
 		const values: EntryRecord[] = [];
 		while (true) {
-			const clauses = ["conversation_id = ?"];
+			const clauses = [`conversation_id ${BOUND_EQUALS}`];
 			const params: SqliteValue[] = [conversation.id];
 			if (query.minEntryId !== undefined) {
 				clauses.push("id >= ?");
@@ -441,7 +447,7 @@ export class SqliteStorage implements Storage {
 		if (after !== undefined) lower = Math.max(lower ?? after + 1, after + 1);
 		const values: EntryRecord[] = [];
 		for (const segment of segments.reverse()) {
-			const clauses = ["conversation_id = ?"];
+			const clauses = [`conversation_id ${BOUND_EQUALS}`];
 			const params: SqliteValue[] = [segment.conversationId];
 			if (lower !== undefined) {
 				clauses.push("id >= ?");
@@ -480,23 +486,23 @@ export class SqliteStorage implements Storage {
 		const clauses = [scan.clause];
 		const params: SqliteValue[] = [scan.param];
 		if (query.conversationId !== undefined) {
-			clauses.push("conversation_id = ?");
+			clauses.push(`conversation_id ${BOUND_EQUALS}`);
 			params.push(query.conversationId);
 		}
 		if (query.kind !== undefined) {
-			clauses.push("kind = ?");
+			clauses.push(`kind ${BOUND_EQUALS}`);
 			params.push(encodeIndexedString(query.kind));
 		}
 		if (query.status !== undefined) {
-			clauses.push("status = ?");
+			clauses.push(`status ${BOUND_EQUALS}`);
 			params.push(query.status);
 		}
 		if (query.abortRequested !== undefined) {
-			clauses.push("abort_requested = ?");
+			clauses.push(`abort_requested ${BOUND_EQUALS}`);
 			params.push(query.abortRequested ? 1 : 0);
 		}
 		if (query.background !== undefined) {
-			clauses.push("background = ?");
+			clauses.push(`background ${BOUND_EQUALS}`);
 			params.push(query.background ? 1 : 0);
 		}
 		params.push(limit + 1);
@@ -529,11 +535,11 @@ export class SqliteStorage implements Storage {
 		const clauses = [scan.clause];
 		const params: SqliteValue[] = [scan.param];
 		if (query.conversationId !== undefined) {
-			clauses.push("conversation_id = ?");
+			clauses.push(`conversation_id ${BOUND_EQUALS}`);
 			params.push(query.conversationId);
 		}
 		if (query.status !== undefined) {
-			clauses.push("status = ?");
+			clauses.push(`status ${BOUND_EQUALS}`);
 			params.push(query.status);
 		}
 		params.push(limit + 1);
@@ -572,10 +578,10 @@ export class SqliteStorage implements Storage {
 		const sql =
 			at === "current"
 				? `SELECT record FROM ${this.schema.tables.documents}
-					WHERE kind = ? AND scope_kind = ? AND owner_id = ? AND family = ? AND key_value = ?
+					WHERE kind ${BOUND_EQUALS} AND scope_kind ${BOUND_EQUALS} AND owner_id ${BOUND_EQUALS} AND family ${BOUND_EQUALS} AND key_value ${BOUND_EQUALS}
 					AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1`
 				: `SELECT record FROM ${this.schema.tables.documents}
-					WHERE kind = ? AND scope_kind = ? AND owner_id = ? AND family = ? AND key_value = ?
+					WHERE kind ${BOUND_EQUALS} AND scope_kind ${BOUND_EQUALS} AND owner_id ${BOUND_EQUALS} AND family ${BOUND_EQUALS} AND key_value ${BOUND_EQUALS}
 					AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?)
 					ORDER BY created_at DESC LIMIT 1`;
 		const params: SqliteValue[] = [parts.kind, parts.scopeKind, parts.ownerId, parts.family, parts.keyValue];
@@ -598,10 +604,10 @@ export class SqliteStorage implements Storage {
 	): Promise<Page<DocumentRecord, Cursor>> {
 		this.assertOpen();
 		const scope = scopeColumns(query.scope);
-		const clauses = ["scope_kind = ?", "owner_id = ?", "id > ?"];
+		const clauses = [`scope_kind ${BOUND_EQUALS}`, `owner_id ${BOUND_EQUALS}`, "id > ?"];
 		const params: SqliteValue[] = [scope.scopeKind, scope.ownerId, cursorId(cursor) ?? -1];
 		if (query.kind !== undefined) {
-			clauses.push("kind = ?");
+			clauses.push(`kind ${BOUND_EQUALS}`);
 			params.push(encodeIndexedString(query.kind));
 		}
 		if (query.at === "current") {
@@ -672,7 +678,7 @@ export class SqliteStorage implements Storage {
 		const upper = at === "current" ? Number.MAX_SAFE_INTEGER : at;
 		const base = await executor.get<RevisionRow>(
 			`SELECT seq, kind, version, content FROM ${this.schema.tables.documentRevisions}
-				WHERE document_id = ? AND kind = 'base' AND seq <= ? ORDER BY seq DESC LIMIT 1`,
+				WHERE document_id ${BOUND_EQUALS} AND kind = 'base' AND seq <= ? ORDER BY seq DESC LIMIT 1`,
 			id,
 			upper,
 		);
@@ -680,7 +686,7 @@ export class SqliteStorage implements Storage {
 		let value = parseJson<JsonObject>(base.content);
 		const tail = await executor.all<RevisionRow>(
 			`SELECT seq, kind, version, content FROM ${this.schema.tables.documentRevisions}
-				WHERE document_id = ? AND seq > ? AND seq <= ? ORDER BY seq`,
+				WHERE document_id ${BOUND_EQUALS} AND seq > ? AND seq <= ? ORDER BY seq`,
 			id,
 			base.seq,
 			upper,

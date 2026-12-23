@@ -5,7 +5,7 @@
 
 import { ChordError } from "../data/index.ts";
 import { invalid } from "../data/internal.ts";
-import { BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
+import { BOUND_EQUALS, BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
 import { indexPath, sameColumn } from "./column-set.ts";
 import type { Column } from "./columns.ts";
 import {
@@ -210,7 +210,7 @@ export class ReadPlan {
 	probe(range: Range, columns: readonly string[], values: readonly SqliteValue[]): Statement {
 		const from = this.#shape.from;
 		const sql = this.#shape.text("probe", range, columns, (filter) => {
-			const limited = columns.map((name) => `${OWN}.${quote(name)} = ?`).join(" AND ");
+			const limited = columns.map((name) => `${OWN}.${quote(name)} ${BOUND_EQUALS}`).join(" AND ");
 			return `SELECT 1 AS found FROM ${from}${filter}${filter === "" ? " WHERE " : " AND "}${limited} LIMIT 1`;
 		});
 		return { sql, params: [...this.#bound(range), ...values] };
@@ -224,7 +224,7 @@ export class ReadPlan {
 	paired(bounds: Bounds, columns: readonly string[], values: readonly SqliteValue[]): Statement {
 		const shape = this.#shape;
 		const sql = shape.text("paired", bounds, columns, (filter) => {
-			const limited = columns.map((name) => `${OWN}.${quote(name)} = ?`).join(" AND ");
+			const limited = columns.map((name) => `${OWN}.${quote(name)} ${BOUND_EQUALS}`).join(" AND ");
 			const where = `${filter}${filter === "" ? " WHERE " : " AND "}${limited}`;
 			return `SELECT ${shape.select} FROM ${shape.from}${where} LIMIT ${PAIRED_ROWS}`;
 		});

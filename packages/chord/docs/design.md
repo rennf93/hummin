@@ -1669,6 +1669,8 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   benches run has the same plan as with its limit as a literal (`benchmarks.md`, "A bound limit, compiled once"). A
   limit that is a constant of its statement (a probe's `LIMIT 1`, a window's keyed lookup's `PAIRED_ROWS`) is a
   literal in its text.
+  An equality with a parameter is `BOUND_EQUALS` (`= +?`) for the same reason in a `SELECT` that sorts, joins or is
+  `DISTINCT`: SQLite 3.54 under node:sqlite compiles a bare `= ?` there at every run (earendil-works/pi#13369).
 - **The outbox (owner, 2026-10-26):** optional, `openStore(backend, ctx, { outbox: true })` (an omitted option keeps the
   persisted setting; switching needs an explicit `true` or `false`), persisted in the store's
   metadata (turning it on starts sync from an archive at the current `lastSeq`); a table in the store's backend,
@@ -1940,7 +1942,7 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
   moving the row it was taken from changes nothing.
 - **One read, a window** (`store/window.ts`): its first run reads `first + 1` rows. A commit that writes a table the
   query uses follows its written rows: per written row, the query's own statement restricted to the rows it pairs
-  with (`ReadPlan.paired`: `t.key = ?`, or the joined columns, through the end, no order), applied to the rows the
+  with (`ReadPlan.paired`: `t.key = +?`, or the joined columns, through the end, no order), applied to the rows the
   window has as splices; nothing for a delete or an update of no used column outside the window, nothing for a row of
   another bucket. A key written twice in a transaction is asked once: the database says what the writes left. Cost
   per written row: one keyed statement returning its paired rows, never the list's length. A write that names no row

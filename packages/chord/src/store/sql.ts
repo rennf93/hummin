@@ -2,7 +2,7 @@
 // and writes, generated from the compiled vocabulary with every value bound and every identifier quoted. Names were
 // checked at declaration (and at import), so no `"` occurs in them and quoting is always safe.
 
-import { BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
+import { BOUND_EQUALS, BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
 import type { Column, ColumnRecord } from "./columns.ts";
 import type { ExistsNode, ExprNode, SetNode, WhereNode } from "./expression.ts";
 import { physicalColumns, ROW_VERSION, toSqlite, versionColumn } from "./rows.ts";
@@ -264,7 +264,7 @@ function exprSql(node: ExprNode, params: SqliteValue[]): string {
 	return `(${exprSql(node.concat[0], params)} || ${exprSql(node.concat[1], params)})`;
 }
 
-const COMPARISONS = { eq: "=", ne: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=" } as const;
+const COMPARISONS = { eq: BOUND_EQUALS, ne: "<> ?", lt: "< ?", lte: "<= ?", gt: "> ?", gte: ">= ?" } as const;
 
 /** How a condition's parts that depend on where it runs are rendered: a column's name, and an `exists`. */
 export type ConditionSql = {
@@ -309,5 +309,5 @@ export function whereSql(node: WhereNode, params: SqliteValue[], render: Conditi
 		readonly [string, string | number | boolean],
 	];
 	params.push(toSqlite(value));
-	return `${name(column)} ${COMPARISONS[op]} ?`;
+	return `${name(column)} ${COMPARISONS[op]}`;
 }

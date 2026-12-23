@@ -89,7 +89,7 @@ describe("statements", () => {
 		expect(a.params).toEqual(['["a","b"]', 1, "x", 10]);
 		// The limit is bound (`BOUND_LIMIT`): one text for every limit, compiled once (D83); `first`'s is in its text.
 		expect(sql.first({ eq: ["id", "a"] }, order, ["id"])).toEqual({
-			sql: 'SELECT "id" FROM "t" WHERE "id" = ? ORDER BY "at" DESC, "id" DESC LIMIT 1',
+			sql: 'SELECT "id" FROM "t" WHERE "id" = +? ORDER BY "at" DESC, "id" DESC LIMIT 1',
 			params: ["a"],
 		});
 		expect(sql.count({ prefix: ["id", "\u{10FFFF}"] })).toEqual({

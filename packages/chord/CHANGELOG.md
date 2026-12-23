@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- `BOUND_EQUALS` (`= +?`) in `@earendil-works/chord/sqlite`: an equality with a parameter whose value SQLite's planner does not read, as `BOUND_LIMIT` for a limit ([#13369](https://github.com/earendil-works/pi/issues/13369)).
+
+### Fixed
+
+- Fixed queries with `column = ?` that sort, join or are `DISTINCT` being compiled again at every run with SQLite 3.54, which Node bundles since 22.23.5, 24.22.3 and 26.12: live queries, lists, pages, document loads, exports and stored telemetry ([#13369](https://github.com/earendil-works/pi/issues/13369)).
+
 ## [1.14.0] - 2026-12-22
 
 ## [1.13.2] - 2026-12-05

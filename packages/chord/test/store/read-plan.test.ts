@@ -379,7 +379,7 @@ describe("uses and the probe", () => {
 			.orderBy((s) => s.lastTouch, "desc");
 		const plan = new ReadPlan(q, tables.get(Sessions)!, {}, "rows", store.reads);
 		const paired = plan.paired({ through: [10, "s1"] }, ["id"], ["s1"]);
-		expect(paired.sql).toMatch(new RegExp(`t\\."id" = \\? LIMIT ${PAIRED_ROWS}$`));
+		expect(paired.sql).toMatch(new RegExp(`t\\."id" = \\+\\? LIMIT ${PAIRED_ROWS}$`));
 		expect(paired.sql).not.toMatch(/ORDER BY/);
 		expect(paired.params).toEqual(["club", 10, "s1", "s1"]);
 		expect(await explained(paired)).toMatch(/^SEARCH t USING PRIMARY KEY \(id=\?\)/);
@@ -414,7 +414,7 @@ describe("uses and the probe", () => {
 			["id"],
 			["s1"],
 		);
-		expect(probe.sql).toMatch(/t\."id" = \? LIMIT 1$/);
+		expect(probe.sql).toMatch(/t\."id" = \+\? LIMIT 1$/);
 		expect(probe.params).toEqual(["club", 10, "s1", "s1"]);
 	});
 
