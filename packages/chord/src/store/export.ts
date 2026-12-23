@@ -9,7 +9,7 @@ import { awaitWithContext, type Context } from "../context/index.ts";
 import { kindOfKey } from "../contracts/internal.ts";
 import { ChordError } from "../data/index.ts";
 import type { JsonValue } from "../json.ts";
-import { BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
+import { BOUND_EQUALS, BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
 import { ARCHIVE_FORMAT, type ArchivePart } from "./archive.ts";
 import type { TableRecord } from "./catalog.ts";
 import { type DocumentRecord, listHostRecords, listRecords, listRevisions } from "./engine.ts";
@@ -178,7 +178,8 @@ async function* puts(
 		.join(", ");
 	const order = key.map(quote).join(", ");
 	// The selected tables have a host column of the key's kind.
-	const host = selection.kind === "host" ? [`${quote(hostColumn(record, kindOfKey(selection.key))!)} = ?`] : [];
+	const host =
+		selection.kind === "host" ? [`${quote(hostColumn(record, kindOfKey(selection.key))!)} ${BOUND_EQUALS}`] : [];
 	const hostParams = selection.kind === "host" ? [selection.key] : [];
 	let after: SqliteValue[] | undefined;
 	do {

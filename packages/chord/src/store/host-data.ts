@@ -11,7 +11,7 @@ import { kindOfKey } from "../contracts/internal.ts";
 import { invalid } from "../data/internal.ts";
 import { apply, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
-import type { SqliteValue } from "../sqlite/index.ts";
+import { BOUND_EQUALS, type SqliteValue } from "../sqlite/index.ts";
 import { applyWrite } from "./applier.ts";
 import { ARCHIVE_FORMAT, type ArchivePart, checkPart } from "./archive.ts";
 import { createDocument, type DocumentRecord, listHostRecords, retireDocument } from "./engine.ts";
@@ -304,7 +304,10 @@ export async function hostDataOwners(
 	for (const { record } of archive?.documents ?? []) owners.add(record.owner);
 	const rows = await chord.read(
 		(executor) =>
-			executor.all<{ readonly owner: string }>(`SELECT DISTINCT owner FROM ${TABLES.documents} WHERE host = ?`, key),
+			executor.all<{ readonly owner: string }>(
+				`SELECT DISTINCT owner FROM ${TABLES.documents} WHERE host ${BOUND_EQUALS}`,
+				key,
+			),
 		context,
 	);
 	for (const { owner } of rows) owners.add(owner);

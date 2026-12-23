@@ -1,8 +1,9 @@
 // Tests of the portable SQLite facade's shared rules (`src/sqlite/database.ts`): a bound limit (`BOUND_LIMIT`) limits
-// the rows as `LIMIT ?` does, and SQLite compiles its statement once, where a bare `LIMIT ?` compiles at every run.
+// the rows as `LIMIT ?` does, and SQLite compiles its statement once, where a bare `LIMIT ?` compiles at every run; a
+// bound equality (`BOUND_EQUALS`) matches the rows `= ?` does, and its statement is compiled once too.
 
 import { describe, expect, it } from "vitest";
-import { BOUND_LIMIT, type SqliteDatabase } from "../../src/sqlite/index.ts";
+import { BOUND_EQUALS, BOUND_LIMIT, type SqliteDatabase, type SqliteValue } from "../../src/sqlite/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { COUNTS_COMPILES, compileCounting } from "./helpers.ts";
 
@@ -41,6 +42,44 @@ describe("a bound limit", () => {
 			};
 			expect(await runs(SELECT_BOUND)).toBe(0);
 			expect(await runs(SELECT_BARE)).toBe(4);
+			await db.close();
+		},
+	);
+});
+
+describe("a bound equality", () => {
+	/** `db` with items 1 to 3 of kind "1" and item 4 of kind "2". */
+	async function items<D extends SqliteDatabase>(db: D): Promise<D> {
+		await db.exec("CREATE TABLE items (kind TEXT, n INTEGER, PRIMARY KEY (kind, n)) STRICT, WITHOUT ROWID");
+		await db.exec("INSERT INTO items VALUES ('1', 1), ('1', 2), ('1', 3), ('2', 4)");
+		return db;
+	}
+	const select = (column: string, equals: string) => `SELECT n FROM items WHERE ${column} ${equals} ORDER BY n`;
+
+	it.each<[string, SqliteValue, number[]]>([
+		["kind", "1", [1, 2, 3]],
+		["kind", 1, []],
+		["n", 4, [4]],
+		["n", "4", [4]],
+		["n", null, []],
+	])("matches the rows = ? does, converting the value alike: %s, %j", async (column, value, expected) => {
+		const db = await items(await openNodeSqliteDatabase(":memory:"));
+		const rows = async (equals: string) =>
+			(await db.all<{ n: number }>(select(column, equals), value)).map(({ n }) => n);
+		expect([await rows(BOUND_EQUALS), await rows("= ?")]).toEqual([expected, expected]);
+		await db.close();
+	});
+
+	// earendil-works/pi#13369: with SQLite 3.54 a bare `= ?` compiles at every run here.
+	it.skipIf(!COUNTS_COMPILES)(
+		"is compiled once whatever the value (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const { db, compiles } = compileCounting();
+			await items(db);
+			await db.all(select("kind", BOUND_EQUALS), "1");
+			const before = compiles();
+			for (const kind of ["1", "2", "3"]) await db.all(select("kind", BOUND_EQUALS), kind);
+			expect(compiles() - before).toBe(0);
 			await db.close();
 		},
 	);

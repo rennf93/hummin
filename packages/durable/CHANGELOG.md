@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed `SqliteStorage`'s scans, head and document reads being compiled again at every call with SQLite 3.54, which Node bundles since 22.23.5, 24.22.3 and 26.12 ([#13369](https://github.com/earendil-works/pi/issues/13369)).
+
 ## [1.14.0] - 2026-12-22
 
 ## [1.13.2] - 2026-12-05

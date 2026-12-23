@@ -48,3 +48,11 @@ export interface SqliteDatabase extends SqliteExecutor {
  * statement stays a literal in its text.
  */
 export const BOUND_LIMIT = "LIMIT +?";
+
+/**
+ * An equality with a parameter: `= +?`, for a `SELECT` that sorts, joins or is `DISTINCT`. There SQLite 3.54's planner
+ * reads the value bound to a bare `column = ?`, and node:sqlite clears the bindings before each run, which expires the
+ * statement: every run compiles it again (earendil-works/pi#13369; SQLite 3.55 does so only for an integer 0 or 1).
+ * The unary plus hides the value from the planner, as in `BOUND_LIMIT`; the plan and the comparison stay the same.
+ */
+export const BOUND_EQUALS = "= +?";
