@@ -79,13 +79,16 @@ describe("sameJson", () => {
 		const b = { nested: { at: [1, 2, 3], on: true }, tags: ["x", "y"], level: 3, mode: "write" };
 		for (let warm = 0; warm < 1_000; warm++) sameJson(a, b);
 		const profiler = new GCProfiler();
-		profiler.start();
+		// Both readings are taken while the profiler is off: a collection between a reading and the profiler's start or
+		// stop then lowers the sum, where it would otherwise add the garbage of earlier tests to it.
 		const before = getHeapStatistics().used_heap_size;
+		profiler.start();
 		let equal = 0;
 		for (let round = 0; round < 10_000; round++) if (sameJson(a, b, "granted")) equal++;
+		const collections = profiler.stop().statistics;
 		const after = getHeapStatistics().used_heap_size;
 		let freed = 0;
-		for (const collection of profiler.stop().statistics) {
+		for (const collection of collections) {
 			freed += collection.beforeGC.heapStatistics.usedHeapSize - collection.afterGC.heapStatistics.usedHeapSize;
 		}
 		expect(equal).toBe(10_000);
