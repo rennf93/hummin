@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  # Only main: the pull_request event covers branches, a push run on top would test each commit twice.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: [main]
 
