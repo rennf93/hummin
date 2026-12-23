@@ -13,6 +13,7 @@ import {
 } from "./edit-diff.ts";
 import { withFileMutationQueues } from "./file-mutation-queue.ts";
 import { findFile, readCandidates } from "./path-utils.ts";
+import { renderersInCwd } from "./render-utils.ts";
 import { type EditRenderState, editRenderers } from "./renderers/edit.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 
@@ -224,7 +225,7 @@ export function createEditToolDefinition(
 				},
 			);
 		},
-		...editRenderers,
+		...(customCwd ? renderersInCwd(editRenderers, cwd) : editRenderers),
 	};
 }
 

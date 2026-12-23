@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed the `edit` tool rejecting an `oldText` that matches exactly once because similar text elsewhere in the file differs only in indentation, quotes or trailing whitespace. The stricter check still applies when another edit in the same call does not match exactly, or when the indentation in `oldText` is only part of the line's
+- Fixed the `read`, `write`, `edit` and `ls` rows of tools created with `customCwd: true` linking to, and for `edit` previewing, a file in the session's folder instead of the one the tool works on
+
 ## [1.14.0] - 2026-12-22
 
 ### New Features

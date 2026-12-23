@@ -471,6 +471,12 @@ export function fuzzyFindText(content: string, oldText: string): FuzzyMatchResul
 	};
 }
 
+/** Whether oldText's own indentation matched only the end of a line's deeper indentation. */
+function matchesPartOfIndentation(content: string, oldText: string, matchIndex: number): boolean {
+	const beforeMatch = content.slice(content.lastIndexOf("\n", matchIndex - 1) + 1, matchIndex);
+	return /^[ \t]/.test(oldText) && /^[ \t]+$/.test(beforeMatch);
+}
+
 function countOccurrences(content: string, oldText: string): number {
 	const searchContent = normalizeForFuzzyMatchSearch(normalizeForFuzzyMatch(content));
 	const searchOldText = normalizeForFuzzyMatchSearch(normalizeForFuzzyMatch(oldText));
@@ -611,7 +617,14 @@ export function applyEditsToNormalizedContent(
 			);
 		}
 
-		const occurrences = countOccurrences(replacementBaseContent, edit.oldText);
+		// Similar text elsewhere does not make an exact match ambiguous if it is the only one. That only holds for the
+		// file's own text: once an edit needs fuzzy matching, all of them match normalized content, which can hide or
+		// create occurrences.
+		const onlyExactMatch =
+			!usedFuzzyMatch &&
+			!replacementBaseContent.includes(edit.oldText, matchResult.index + 1) &&
+			!matchesPartOfIndentation(replacementBaseContent, edit.oldText, matchResult.index);
+		const occurrences = onlyExactMatch ? 1 : countOccurrences(replacementBaseContent, edit.oldText);
 		if (occurrences > 1) {
 			throw getDuplicateError(
 				path,

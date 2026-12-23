@@ -7,6 +7,7 @@ import { processImage } from "../../utils/image-process.ts";
 import { detectSupportedImageMimeTypeFromFile } from "../../utils/mime.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 import { findFile, readCandidates } from "./path-utils.ts";
+import { renderersInCwd } from "./render-utils.ts";
 import { readRenderers } from "./renderers/read.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
@@ -385,7 +386,7 @@ export function createReadToolDefinition(
 				},
 			).then((result) => ({ ...result, structuredContent: toReadOutput(result.content) }));
 		},
-		...readRenderers,
+		...(customCwd ? renderersInCwd(readRenderers, cwd) : readRenderers),
 	};
 }
 
