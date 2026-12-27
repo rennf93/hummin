@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added a first-turn note that tells the model which fleet models `task` can use, and the `task_models` tool, which gives the current list with the offline models
+- Added a `tools` parameter on `task` that limits a child to the named tools and a short prompt
+
+### Changed
+
+- `task` without a model now runs on the parent's own model when the parent runs on the fleet; other parents still use `fast`
+- `task` children on fleet models with a context window under 100,000 tokens start with five tools and no skills, context files or MCP, because small servers timed out reading the full 20,000-token prompt. Pass `tools: "all"` for the full set
+
+### Fixed
+
+- Fixed `task` rejecting fleet model names that differ from the provider ID only in case, spaces, hyphens or underscores, `local` picking a decision model that cannot write text, and the unknown-model, offline-model and thinking-level errors not saying which values work
+
 ## [1.14.1] - 2026-12-23
 
 ### Fixed

@@ -95,15 +95,25 @@ retain the existing export formats.
 ## Background tasks and Monitor
 
 `task` accepts `fast` (cloud default), `local` (first available online fleet
-model), or an exact `provider/model` ID. IDs retain their case and any slashes
-in the model name. An invalid working directory or unavailable model is an
-error; tasks do not silently run elsewhere. `background: true` returns an ID
-and delivers a completion notification. A finished job's result includes the
-child's final report (bounded tail of its output, with the full log path);
-`task_status` reads the same, and `task_cancel` cancels it. By default the
-most relevant project-memory lessons are prepended to the child brief (from
-the parent's memory, so children need no memory access of their own); pass
-`inherit: "none"` to send the brief verbatim.
+model), or an exact `provider/model` ID. Without a model, a parent that runs on
+the fleet gives the child its own model, and any other parent uses `fast`. The
+first turn of a session tells the parent which fleet models are online;
+`task_models` gives the current list, including the offline ones. Decision
+models such as Clef cannot write text and are never offered. IDs retain their
+case and any slashes in the model name. Case, spaces, hyphens and underscores
+may differ from the listed ID, so `llamacpp-pi-hq-9994/m` finds `llamacpp-pi
+hq-9994/m`. An invalid working directory or unavailable model is an error that
+lists the usable models; tasks do not silently run elsewhere. Children on fleet
+models with a context window under 100,000 tokens start with a short prompt:
+only `read`, `bash`, `edit`, `write` and `grep`, and no skills, context files
+or MCP. Pass `tools` with a list to choose the tools for any model, or `tools:
+"all"` for the full set. `background: true` returns an ID and delivers a
+completion notification. A finished job's result includes the child's final
+report (bounded tail of its output, with the full log path); `task_status`
+reads the same, and `task_cancel` cancels it. By default the most relevant
+project-memory lessons are prepended to the child brief (from the parent's
+memory, so children need no memory access of their own); pass `inherit: "none"`
+to send the brief verbatim.
 
 Local inference uses a per-server lock shared by processes using the same
 agent directory, held until streaming finishes. Waiting and busy retries are
