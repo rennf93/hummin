@@ -36,9 +36,11 @@ import {
 	onlineFleetModels,
 	prepareChildDispatch,
 	resolveChildModel,
+	swappedOfflineModel,
 	type ThinkingLevel,
 	unknownChildModelReason,
 } from "./lib/child-dispatch-review.ts";
+import { extractUserTexts } from "./lib/ask-gate.ts";
 import { ACCEPT_REPORT_MAX_CHARS, acceptanceNote, childAcceptanceCheck } from "./lib/child-acceptance.ts";
 import { humminArgv } from "./lib/hummin-bin.ts";
 import { lessonsForChildBrief } from "./hummin-memory.ts";
@@ -498,6 +500,8 @@ async function resolveChildPrompt(prompt: string, inherit: "lessons" | "none" | 
 
 export default function humminSubagents(pi: ExtensionAPI): void {
 	const manager = new ProcessManager(join(getAgentDir(), "subagents"), "task");
+	/** Offline model the user named -> the user message whose task was refused for swapping it. */
+	const heldSwaps = new Map<string, string>();
 
 	/** Find a task across ALL managers, including ones adopted from a previous session. */
 	const adoptedTask = (id: string): ProcessJob | undefined => {
@@ -741,6 +745,15 @@ export default function humminSubagents(pi: ExtensionAPI): void {
 			if (review.action === "block") throw new Error(review.reason ?? `Dispatch held for review ${review.reviewId ?? "unknown"}`);
 			if (review.action === "advisory") ctx.ui?.notify?.(review.reason ?? "System-1 dispatch advisory", "warning");
 			const model = resolveTaskModel(`${review.configuration.provider}/${review.configuration.modelId}`, ctx);
+			const userText = extractUserTexts(ctx.sessionManager.getBranch()).at(-1) ?? "";
+			const swapped = swappedOfflineModel(userText, model, ctx);
+			// The hold ends with the user's next message, so a word that only looks like a model name costs one question.
+			if (swapped && (heldSwaps.get(swapped) ?? userText) === userText) {
+				heldSwaps.set(swapped, userText);
+				throw new Error(
+					`The user named ${swapped}, which is offline, and this task would run on ${model.provider}/${model.id} instead. Do not retry with another model. Tell the user it is offline and ask whether to start it or use another model.`,
+				);
+			}
 			const thinking = review.configuration.thinking;
 			const summary = params.prompt.replace(/\s+/g, " ").trim();
 			const what = summary.length > 72 ? `${summary.slice(0, 72)}…` : summary || "(empty prompt)";

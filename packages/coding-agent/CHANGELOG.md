@@ -15,6 +15,7 @@
 ### Fixed
 
 - Fixed `task` rejecting fleet model names that differ from the provider ID only in case, spaces, hyphens or underscores, `local` picking a decision model that cannot write text, and the unknown-model, offline-model and thinking-level errors not saying which values work
+- Fixed `task` running on another model when the user named a fleet model that is offline. The task is now refused until the user answers
 
 ## [1.14.1] - 2026-12-23
 

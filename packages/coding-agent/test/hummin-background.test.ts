@@ -38,6 +38,7 @@ function load(extension: (pi: ExtensionAPI) => void) {
 		cwd,
 		isProjectTrusted: () => true,
 		hasPendingMessages: () => false,
+		sessionManager: { getBranch: () => [] },
 		modelRegistry: {
 			getAvailable: () => [
 				{ provider: "fleet-host", id: "Org/Model", reasoning: true, thinkingLevelMap: { high: "high" } },
@@ -121,6 +122,36 @@ it("prevents a child launch when the requested thinking configuration is unavail
 				ctx,
 			),
 	).rejects.toThrow(/does not support thinking "xhigh"\. Supported: off, minimal, low, medium, high\./);
+});
+
+it("refuses to swap an offline model the user named until the user answers", async () => {
+	const { cwd, tools, ctx } = load(subagentExtension);
+	const binary = join(cwd, "hummin");
+	writeFileSync(binary, `#!${process.execPath}\nconsole.log("child ran");\n`);
+	chmodSync(binary, 0o755);
+	vi.stubEnv("HUMMIN_BIN", binary);
+	const online = ctx.modelRegistry.getAvailable();
+	const frost = {
+		provider: "llamacpp-pi",
+		id: "Frost-4B-Q4_0.gguf",
+		name: "Frost-4B-Q4_0.gguf [Pi]",
+		humminHost: "pi",
+		humminOffline: true,
+	};
+	const said = ["Use Frost to list the files"];
+	const session = {
+		...ctx,
+		modelRegistry: { getAvailable: () => [...online, frost] },
+		sessionManager: { getBranch: () => said.map((content) => ({ message: { role: "user", content } })) },
+	} as unknown as ExtensionToolContext;
+	const run = () =>
+		tools
+			.get("task")!
+			.execute("swap", { prompt: "list", model: "fleet-host/Org/Model" }, undefined, undefined, session);
+	await expect(run()).rejects.toThrow(/The user named frost, which is offline/);
+	await expect(run()).rejects.toThrow(/Do not retry with another model/);
+	said.push("then use any other model instead of Frost");
+	expect(JSON.stringify(await run())).toContain("child ran");
 });
 
 it("does not send completion messages into a replacement session after shutdown", async () => {

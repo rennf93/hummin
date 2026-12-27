@@ -9,6 +9,7 @@ import {
 	resolveTaskModel,
 	taskModelsNote,
 } from "../extensions/hummin-subagents.ts";
+import { swappedOfflineModel } from "../extensions/lib/child-dispatch-review.ts";
 import { ProcessManager } from "../extensions/lib/processes.ts";
 
 const directories: string[] = [];
@@ -187,6 +188,40 @@ describe("subagent model routing", () => {
 	])("sizes the child prompt for %s", (_name, model, tools, expected) => {
 		const flags = childPromptFlags(model as unknown as Parameters<typeof childPromptFlags>[0], tools);
 		expect(flags).toEqual(expected ? ["--tools", expected, "--no-skills", "--no-context-files", "--no-mcp"] : []);
+	});
+	it.each([
+		["a named offline model", "Use Frost to list the files", "openfrognano-4b", "frost-cyber-mini-uncensored"],
+		["a full name written with spaces", "ask cyber ornith.", "openfrognano-4b", "cyber-ornith"],
+		["a name with a version", "use Qwen3.8 for this", "openfrognano-4b", "qwen3.8"],
+		["the model the user named", "use OpenFrogNano, not Frost", "openfrognano-4b", undefined],
+		["no named model", "list the files, it is frosty", "openfrognano-4b", undefined],
+		["a word that starts several names", "run a cyber check", "openfrognano-4b", undefined],
+		["a model that is online on another host", "use Muse", "openfrognano-4b", undefined],
+		["a cloud model with the name of an offline one", "use GLM", "glm-5.3-flash", undefined],
+	])("finds a swapped offline model for %s", (_name, text, chosen, expected) => {
+		const entry = (id: string, host: string, humminOffline: boolean) => ({
+			provider: `llamacpp-${host}`,
+			id,
+			name: `${id} [${host}]${humminOffline ? " (offline - start from menubar)" : ""}`,
+			humminHost: host,
+			humminOffline,
+		});
+		const fleet = [
+			{ provider: "zai", id: "glm-5.3-flash", name: "GLM-5.3-Flash" },
+			entry("FrostWolfAI_Frost-Cyber-Mini-Uncensored-v1.1-Q4_0.gguf", "Pi HQ", true),
+			entry("cyber-frost-35b", "NAS", true),
+			entry("Cyber-Ornith-1.5-9B-OBLITERATED.i1-Q4_0.gguf", "Pi HQ", true),
+			entry("Qwen3.8-4B-Distill.i1-Q4_0.gguf", "Pi HQ", true),
+			entry("glm-5.3-flash-coder-rco", "Mac", true),
+			entry("muse-glimmer-30b", "Mac", true),
+			entry("muse-glimmer-30b", "NAS", false),
+			entry("openfrognano-4b", "Pi HQ", false),
+		];
+		const fleetCtx = { modelRegistry: { getAvailable: () => fleet } } as unknown as typeof ctx;
+		const model = fleet.find((candidate) => candidate.id === chosen) as unknown as Parameters<
+			typeof swappedOfflineModel
+		>[1];
+		expect(swappedOfflineModel(text, model, fleetCtx)).toBe(expected);
 	});
 	it("rejects unknown and offline models", () => {
 		expect(() => resolveTaskModel("hummin", ctx)).toThrow();
