@@ -108,6 +108,28 @@ export function unknownChildModelReason(requested: string | undefined, ctx: Ctx)
  if (ctx.modelRegistry.getAvailable().some((model) => isOffline(model) && looseModelName(modelName(model)) === loose)) return `Child model "${value}" is offline. Ask the user to start it, or pass one of the quoted values as model:\n${describeChildModels(ctx)}`;
  return `Unknown child model "${value}". Pass one of the quoted values as model, spaces included:\n${describeChildModels(ctx)}`;
 }
+/** The part of a model ID people type: "FrostWolfAI_Frost-Cyber-Mini-v1.1-Q4_0.gguf" gives "frost-cyber-mini". */
+function spokenName(model: Model<Api>): string {
+ const file = (model.id.split("/").at(-1) ?? "").replace(/^[^_.]+_(?=[a-z]{2})/i, "").toLowerCase();
+ const [first, ...rest] = file.split(/[-_\s]+/);
+ const version = rest.findIndex((word) => /^(v|x|i|q|iq|bf|fp)?\d/.test(word));
+ return [first, ...(version < 0 ? rest : rest.slice(0, version))].join("-");
+}
+/** The offline fleet model the user named, when `chosen` is one they did not name. Undefined when nothing was swapped. */
+export function swappedOfflineModel(userText: string, chosen: Model<Api>, ctx: Ctx): string | undefined {
+ const fleet = ctx.modelRegistry.getAvailable().filter((model) => ("humminHost" in model || isOffline(model)) && canWriteText(model));
+ const text = `-${userText.toLowerCase().replace(/[^a-z0-9.]+/g, "-")}-`.replace(/\.(?=-)/g, "");
+ const says = (name: string): boolean => name.length > 2 && text.includes(`-${name}-`);
+ const firstWord = (name: string): string => name.split("-")[0];
+ const chosenName = spokenName(chosen);
+ if (says(chosenName) || says(firstWord(chosenName))) return undefined;
+ const known = new Set([...fleet.map(spokenName), chosenName]);
+ // shortcut: matches a whole name or its first word ("Tulu" misses DR-Tulu2, "Qwen" misses Qwen3.8); add aliases to the fleet settings if that matters.
+ // "cyber" starts several names, so on its own it names none of them.
+ const named = (name: string): boolean => says(name) || (says(firstWord(name)) && [...known].filter((other) => firstWord(other) === firstWord(name)).length === 1);
+ const online = new Set(fleet.filter((model) => !isOffline(model)).map(spokenName));
+ return [...known].filter((name) => name !== chosenName && !online.has(name) && named(name)).sort((a, b) => b.length - a.length)[0];
+}
 export async function prepareChildDispatch(input: ChildDispatchInput, ctx: Ctx, options: ChildDispatchOptions = {}): Promise<{ action: "allow" | "block" | "advisory"; reviewId?: string; reason?: string; configuration: { provider: string; modelId: string; thinking: ThinkingLevel }; receipt?: DispatchReceipt }> {
  if (!options.agentDir) options.agentDir = getAgentDir();
  if (!options.sys1) options.sys1 = (state, questions) => createSys1ChoiceCall(state, questions, options.sys1TimeoutMs);

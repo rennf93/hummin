@@ -46,6 +46,7 @@ function chainCtx(cwd: string): ExtensionToolContext {
 		isProjectTrusted: () => true,
 		hasPendingMessages: () => false,
 		ui: {},
+		sessionManager: { getBranch: () => [] },
 		modelRegistry: {
 			getAvailable: () => [
 				{ provider: "fleet-host", id: "Org/Model", reasoning: true, thinkingLevelMap: { high: "high" } },

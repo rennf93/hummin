@@ -83,6 +83,7 @@ it("delivers a background completion once, via followUp only (no duplicate notif
 	const ctx = {
 		cwd: dir,
 		ui: { notify, setStatus: () => {} },
+		sessionManager: { getBranch: () => [] },
 		modelRegistry: { getAvailable: () => [{ provider: "fleet-host", id: "Org/Model" }] },
 	} as unknown as ExtensionToolContext;
 	const binary = join(dir, "hummin");
@@ -115,6 +116,7 @@ it("background task survives turn-signal abort (signal not forwarded)", async ()
 	const ctx = {
 		cwd: dir,
 		ui: { notify, setStatus: () => {} },
+		sessionManager: { getBranch: () => [] },
 		modelRegistry: { getAvailable: () => [{ provider: "fleet-host", id: "Org/Model" }] },
 	} as unknown as ExtensionToolContext;
 	const binary = join(dir, "hummin");

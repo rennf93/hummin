@@ -98,7 +98,9 @@ retain the existing export formats.
 model), or an exact `provider/model` ID. Without a model, a parent that runs on
 the fleet gives the child its own model, and any other parent uses `fast`. The
 first turn of a session tells the parent which fleet models are online;
-`task_models` gives the current list, including the offline ones. Decision
+`task_models` gives the current list, including the offline ones. When your
+last message names an offline fleet model and the parent picks another one,
+`task` refuses to start until you answer. Decision
 models such as Clef cannot write text and are never offered. IDs retain their
 case and any slashes in the model name. Case, spaces, hyphens and underscores
 may differ from the listed ID, so `llamacpp-pi-hq-9994/m` finds `llamacpp-pi
