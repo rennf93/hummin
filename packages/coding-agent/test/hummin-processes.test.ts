@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { MonitorBuffer } from "../extensions/hummin-monitor.ts";
-import { resolveTaskModel } from "../extensions/hummin-subagents.ts";
+import {
+	childPromptFlags,
+	defaultTaskModel,
+	resolveTaskModel,
+	taskModelsNote,
+} from "../extensions/hummin-subagents.ts";
 import { ProcessManager } from "../extensions/lib/processes.ts";
 
 const directories: string[] = [];
@@ -122,12 +127,66 @@ describe("subagent model routing", () => {
 		{ provider: "llamacpp-first-9000", id: "offline", humminHost: "first", humminOffline: true },
 		{ provider: "llamacpp-second-9000", id: "Org/Model", humminHost: "second", humminOffline: false },
 		{ provider: "zai", id: "glm-5.3-flash" },
+		{
+			provider: "llamacpp-pi hq-9994",
+			id: "frog-4b",
+			name: "Frog 4B [Pi HQ]",
+			humminHost: "pi hq",
+			humminOffline: false,
+		},
 	];
 	const ctx = { modelRegistry: { getAvailable: () => models } } as unknown as Parameters<typeof resolveTaskModel>[1];
 	it("chooses the first online fleet entry and preserves exact IDs", () => {
 		expect(resolveTaskModel("local", ctx)).toBe(models[1]);
 		expect(resolveTaskModel("llamacpp-second-9000/Org/Model", ctx)).toBe(models[1]);
 		expect(resolveTaskModel(undefined, ctx)).toBe(models[2]);
+	});
+	it.each(["llamacpp-pi hq-9994/frog-4b", "llamacpp-pi-hq-9994/frog-4b", "llamacpp-pi_HQ-9994:Frog-4B"])(
+		"resolves a spaced fleet provider written as %s",
+		(requested) => {
+			expect(resolveTaskModel(requested, ctx)).toBe(models[3]);
+		},
+	);
+	it("prefers an exact name over a loose match", () => {
+		const twins = [
+			{ provider: "llamacpp-pi hq-1", id: "m", humminHost: "pi hq" },
+			{ provider: "llamacpp-pi-hq-1", id: "m", humminHost: "pi-hq" },
+		];
+		const twinCtx = { modelRegistry: { getAvailable: () => twins } } as unknown as typeof ctx;
+		expect(resolveTaskModel("llamacpp-pi-hq-1/m", twinCtx)).toBe(twins[1]);
+	});
+	it("never picks a decision model, which cannot write text", () => {
+		const clef = { provider: "llamacpp-nas-9980", id: "clef-2", humminHost: "nas", humminOffline: false };
+		const clefCtx = { modelRegistry: { getAvailable: () => [clef, ...models] } } as unknown as typeof ctx;
+		expect(resolveTaskModel("local", clefCtx)).toBe(models[1]);
+		expect(() => resolveTaskModel("llamacpp-nas-9980/clef-2", clefCtx)).toThrow("Unknown child model");
+	});
+	it.each([
+		["a fleet parent", 1, "llamacpp-second-9000/Org/Model"],
+		["a cloud parent", 2, undefined],
+	])("defaults the child model for %s", (_name, parent, expected) => {
+		expect(defaultTaskModel(models[parent] as unknown as Parameters<typeof defaultTaskModel>[0])).toBe(expected);
+	});
+	it("tells the parent the online fleet models and the default", () => {
+		const note = taskModelsNote({ ...ctx, model: models[3] } as unknown as Parameters<typeof taskModelsNote>[0]);
+		expect(note).toContain('"llamacpp-pi hq-9994/frog-4b" = Frog 4B [Pi HQ]');
+		expect(note).toContain('Without a model, the child runs on "llamacpp-pi hq-9994/frog-4b"');
+		expect(note).not.toContain('offline"');
+	});
+	it("lists the usable models when the name is unknown", () => {
+		expect(() => resolveTaskModel("rennberry-frog", ctx)).toThrow(
+			'Unknown child model "rennberry-frog". Pass one of the quoted values as model, spaces included:\nFleet, online:\n"llamacpp-second-9000/Org/Model"\n"llamacpp-pi hq-9994/frog-4b" = Frog 4B [Pi HQ]\n\nCloud:\n"fast"\n"zai/glm-5.3-flash"\n\nFleet, offline (only the user can start these):\noffline (first)',
+		);
+	});
+	it.each([
+		["a small fleet model", { humminHost: "pi", contextWindow: 32768 }, undefined, "read,bash,edit,write,grep"],
+		["a large fleet model", { humminHost: "nas", contextWindow: 262144 }, undefined, undefined],
+		["a small cloud model", { contextWindow: 32768 }, undefined, undefined],
+		["a small fleet model that asks for all", { humminHost: "pi", contextWindow: 32768 }, "all", undefined],
+		["a named tool list", { contextWindow: 262144 }, "read, grep", "read, grep"],
+	])("sizes the child prompt for %s", (_name, model, tools, expected) => {
+		const flags = childPromptFlags(model as unknown as Parameters<typeof childPromptFlags>[0], tools);
+		expect(flags).toEqual(expected ? ["--tools", expected, "--no-skills", "--no-context-files", "--no-mcp"] : []);
 	});
 	it("rejects unknown and offline models", () => {
 		expect(() => resolveTaskModel("hummin", ctx)).toThrow();

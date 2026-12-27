@@ -64,14 +64,49 @@ export async function createSys1ChoiceCall(state: string, questions: { name: str
 	});
 }
 export function resolveChildModel(requested: string | undefined, ctx: Ctx): Model<Api> | undefined {
- const value = requested?.trim() || "fast"; const models = ctx.modelRegistry.getAvailable();
+ const value = requested?.trim() || "fast"; const models = ctx.modelRegistry.getAvailable().filter(canWriteText);
  if (value === "fast") return models.find((model) => model.provider === "zai" && model.id === "glm-5.3-flash");
  if (value === "local") return models.find((model) => "humminHost" in model && !(("humminOffline" in model) && model.humminOffline));
- const slash = value.indexOf("/"); if (slash < 1) return undefined;
  // Exact provider/model lookups must not resolve an offline fleet entry: the
  // committed subagent model-routing contract rejects offline models (the
  // rewrite silently accepted them, breaking test/hummin-processes.test.ts).
- return models.find((model) => model.provider === value.slice(0, slash) && model.id === value.slice(slash + 1) && !(("humminOffline" in model) && model.humminOffline));
+ const online = models.filter((model) => !isOffline(model));
+ const loose = looseModelName(value);
+ return online.find((model) => modelName(model) === value) ?? online.find((model) => looseModelName(modelName(model)) === loose);
+}
+const modelName = (model: Model<Api>): string => model.provider + "/" + model.id;
+// shortcut: matched by name; use the server's output_modalities ("decisions") once hummin-local keeps it.
+const canWriteText = (model: Model<Api>): boolean => !("humminHost" in model && /^clef\b/i.test(model.id));
+const isOffline = (model: Model<Api>): boolean => "humminOffline" in model && Boolean(model.humminOffline);
+// Fleet provider ids keep the spaces of the configured host label ("llamacpp-rennberry hq-9994"), and models write hyphens there.
+const looseModelName = (name: string): string => name.trim().replace(/^"|"$/g, "").toLowerCase().replace(/[\s_-]+/g, "-").replace(":", "/");
+const MAX_LISTED_MODELS = 40;
+const listedModel = (model: Model<Api>): string => JSON.stringify(modelName(model)) + (model.name ? " = " + model.name : "");
+/** The online fleet models, one per line: the quoted value to pass, then the readable name with its host. */
+export function onlineFleetModels(ctx: Ctx): string[] {
+ return ctx.modelRegistry.getAvailable().filter((model) => "humminHost" in model && !isOffline(model) && canWriteText(model)).map(listedModel);
+}
+/** The fleet models that are off, one per line with the hosts that have them. */
+export function offlineFleetModels(ctx: Ctx): string[] {
+ const hosts = new Map<string, string[]>();
+ for (const model of ctx.modelRegistry.getAvailable()) if (isOffline(model) && canWriteText(model)) hosts.set(model.id, [...(hosts.get(model.id) ?? []), String((model as { humminHost?: string }).humminHost ?? model.provider)]);
+ return [...hosts].map(([id, names]) => `${id} (${names.join(", ")})`);
+}
+/** The model values a task accepts right now, then the fleet models that are off. */
+export function describeChildModels(ctx: Ctx): string {
+ const models = ctx.modelRegistry.getAvailable(); const fleet = onlineFleetModels(ctx);
+ const cloud = models.filter((model) => !("humminHost" in model)).map(listedModel); const offline = offlineFleetModels(ctx);
+ const more = cloud.length > MAX_LISTED_MODELS ? `\n... and ${cloud.length - MAX_LISTED_MODELS} more` : "";
+ return [
+  `Fleet, online:\n${fleet.join("\n") || "none"}`,
+  `Cloud:\n"fast"${cloud.length ? "\n" + cloud.slice(0, MAX_LISTED_MODELS).join("\n") + more : ""}`,
+  ...(offline.length ? [`Fleet, offline (only the user can start these):\n${offline.join("\n")}`] : []),
+ ].join("\n\n");
+}
+export function unknownChildModelReason(requested: string | undefined, ctx: Ctx): string {
+ const value = requested?.trim() || "fast"; const loose = looseModelName(value);
+ if (ctx.modelRegistry.getAvailable().some((model) => isOffline(model) && looseModelName(modelName(model)) === loose)) return `Child model "${value}" is offline. Ask the user to start it, or pass one of the quoted values as model:\n${describeChildModels(ctx)}`;
+ return `Unknown child model "${value}". Pass one of the quoted values as model, spaces included:\n${describeChildModels(ctx)}`;
 }
 export async function prepareChildDispatch(input: ChildDispatchInput, ctx: Ctx, options: ChildDispatchOptions = {}): Promise<{ action: "allow" | "block" | "advisory"; reviewId?: string; reason?: string; configuration: { provider: string; modelId: string; thinking: ThinkingLevel }; receipt?: DispatchReceipt }> {
  if (!options.agentDir) options.agentDir = getAgentDir();
@@ -90,8 +125,8 @@ export async function prepareChildDispatch(input: ChildDispatchInput, ctx: Ctx, 
    options.profiles ||= [];
   }
  }
- const model = resolveChildModel(input.model, ctx); if (!model) return { action: "block", reason: "Unknown or unavailable child model.", configuration: { provider: "", modelId: input.model || "", thinking: input.thinking || "off" } };
- const levels = ("thinkingLevels" in model && model.thinkingLevels ? model.thinkingLevels : getSupportedThinkingLevels(model as Model<Api>)) as ThinkingLevel[]; const thinking = input.thinking || (levels.includes("off") ? "off" : levels[0]); if (!levels.includes(thinking)) return { action: "block", reason: "Unsupported thinking level for selected model.", configuration: { provider: model.provider, modelId: model.id, thinking } };
+ const model = resolveChildModel(input.model, ctx); if (!model) return { action: "block", reason: unknownChildModelReason(input.model, ctx), configuration: { provider: "", modelId: input.model || "", thinking: input.thinking || "off" } };
+ const levels = ("thinkingLevels" in model && model.thinkingLevels ? model.thinkingLevels : getSupportedThinkingLevels(model as Model<Api>)) as ThinkingLevel[]; const thinking = input.thinking || (levels.includes("off") ? "off" : levels[0]); if (!levels.includes(thinking)) return { action: "block", reason: `${modelName(model as Model<Api>)} does not support thinking "${thinking}". Supported: ${levels.join(", ")}.`, configuration: { provider: model.provider, modelId: model.id, thinking } };
  const configuration = { provider: model.provider, modelId: model.id, thinking }; const base: ChildDispatchInput = { kind: input.kind, prompt: input.prompt, cwd: input.cwd, model: model.provider + "/" + model.id, thinking }; const id = fingerprint(base, configuration);
  // All receipt resolution and store writes happen inside the lock: the
  // pre-lock fast path this once duplicated could write an override outside

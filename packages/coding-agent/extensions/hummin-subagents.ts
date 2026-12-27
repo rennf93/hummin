@@ -30,15 +30,57 @@ import {
 	backgroundPanelAction,
 	dismissProcessJob,
 } from "./lib/processes.ts";
-import { prepareChildDispatch, resolveChildModel, type ThinkingLevel } from "./lib/child-dispatch-review.ts";
+import {
+	describeChildModels,
+	offlineFleetModels,
+	onlineFleetModels,
+	prepareChildDispatch,
+	resolveChildModel,
+	type ThinkingLevel,
+	unknownChildModelReason,
+} from "./lib/child-dispatch-review.ts";
 import { ACCEPT_REPORT_MAX_CHARS, acceptanceNote, childAcceptanceCheck } from "./lib/child-acceptance.ts";
 import { humminArgv } from "./lib/hummin-bin.ts";
 import { lessonsForChildBrief } from "./hummin-memory.ts";
 
 export function resolveTaskModel(requested: string | undefined, ctx: Pick<ExtensionContext, "modelRegistry">): Model<Api> {
 	const model = resolveChildModel(requested, ctx);
-	if (!model) throw new Error(`No configured, available model for ${requested ?? "fast"}`);
+	if (!model) throw new Error(unknownChildModelReason(requested, ctx));
 	return model as Model<Api>;
+}
+
+const TASK_MODELS_MESSAGE = "hummin-task-models";
+
+/** What a task runs on when the caller names no model: a fleet parent's own model, else "fast". */
+export function defaultTaskModel(parent: Model<Api> | undefined): string | undefined {
+	return parent && "humminHost" in parent ? `${parent.provider}/${parent.id}` : undefined;
+}
+
+/** First-turn note that tells the parent which model values task accepts, so it never has to guess one. */
+export function taskModelsNote(ctx: Pick<ExtensionContext, "modelRegistry" | "model">): string {
+	const fleet = onlineFleetModels(ctx);
+	const offline = offlineFleetModels(ctx);
+	return [
+		"Models for the task tool (subagents). Pass the quoted value as `model`, spaces included:",
+		...(fleet.length ? fleet : ["no fleet model is online"]),
+		'"fast" = the cloud default',
+		`Without a model, the child runs on ${JSON.stringify(defaultTaskModel(ctx.model) ?? "fast")}. Leave thinking out unless the user asks for a level.`,
+		...(offline.length ? [`Offline, cannot be used until the user starts them: ${offline.join("; ")}.`] : []),
+		"When the user names a model or host, use exactly that one. If it is offline, tell the user and stop: never run the task on another model or host instead. These lists are from the start of the session; task_models gives the current ones.",
+	].join("\n");
+}
+
+const LEAN_TOOLS = "read,bash,edit,write,grep";
+// The full tool set, skills and context files are about 20,000 tokens: small local servers time out reading them.
+const LEAN_CONTEXT_WINDOW = 100_000;
+
+/** CLI flags that size a child's prompt: a short tool list for small fleet models or when the caller names tools. */
+export function childPromptFlags(model: Model<Api>, tools: string | undefined): string[] {
+	const requested = tools?.trim();
+	if (requested === "all") return [];
+	const small = "humminHost" in model && model.contextWindow < LEAN_CONTEXT_WINDOW;
+	if (!requested && !small) return [];
+	return ["--tools", requested || LEAN_TOOLS, "--no-skills", "--no-context-files", "--no-mcp"];
 }
 
 // ============================================================================
@@ -529,6 +571,15 @@ export default function humminSubagents(pi: ExtensionAPI): void {
 		}
 	});
 
+	pi.on("before_agent_start", (_event, ctx) => {
+		if (!pi.getActiveTools().includes("task")) return;
+		const sent = ctx.sessionManager
+			.getEntries()
+			.some((entry) => entry.type === "custom_message" && entry.customType === TASK_MODELS_MESSAGE);
+		if (sent) return;
+		return { message: { customType: TASK_MODELS_MESSAGE, content: taskModelsNote(ctx), display: false } };
+	});
+
 	pi.on("session_shutdown", async (event?) => {
 		// Keep tasks alive across a session switch the user chose to migrate;
 		// the incoming session's instance re-adopts them on session_start.
@@ -579,7 +630,8 @@ export default function humminSubagents(pi: ExtensionAPI): void {
 		label: "Task (subagent)",
 		description:
 			"Run a bounded independent hummin session. Supply a complete brief: children cannot see this conversation. Unless inherit is \"none\", a bounded set of relevant lessons from the parent session's memory store is prepended to the brief, and children run with read-only access to the memory vault: they can search it with the vault tool but cannot fold, distill, or write to it. persona runs the child under a named brief resolved from .hummin/agents/<name>.md or ~/.hummin/agent/agents/<name>.md. after_task_id chains this child onto a prior task: it waits for that task to finish and replaces {previous} in the prompt with its final report. Issue several task calls in one turn to run children concurrently. On completion the result carries the child's final report (bounded tail of its output; the full log path is included). Background completion is delivered automatically as a follow-up message with the same report. Children share the selected working directory; give concurrent writers separate directories.",
-		promptSnippet: "task: delegate a bounded task to an independent session",
+		promptSnippet:
+			"task: delegate a bounded task to an independent session; model is fast, local or an exact provider/model from task_models",
 		parameters: Type.Object({
 			prompt: Type.String({ minLength: 1 }),
 			cwd: Type.Optional(Type.String()),
@@ -604,10 +656,17 @@ export default function humminSubagents(pi: ExtensionAPI): void {
 			),
 			model: Type.Optional(
 				Type.String({
-					description: "fast (cloud default), local (first online fleet model), or exact provider/model",
+					description:
+						"fast (cloud), local (first online fleet model), or an exact provider/model from the session's model list or task_models. Default: your own model when you run on the fleet, else fast.",
 				}),
 			),
-			thinking: Type.Optional(Type.String({ description: "Thinking level for the child (off, minimal, low, medium, high, xhigh, max)." })),
+			tools: Type.Optional(
+				Type.String({
+					description:
+						"Comma-separated tools for the child; it then also starts without skills, context files and MCP. \"all\" gives the full set. Default: the full set, or read,bash,edit,write,grep for small fleet models.",
+				}),
+			),
+			thinking: Type.Optional(Type.String({ description: "Thinking level for the child (off, minimal, low, medium, high, xhigh, max). Leave out for the model's lowest level; small models often support only off." })),
 			reviewId: Type.Optional(Type.String({ description: "Exact System-1 dispatch review ID to accept." })),
 			overrideReason: Type.Optional(Type.String({ description: "Reasoned override for the exact System-1 dispatch review." })),
 			timeout_sec: Type.Optional(Type.Number({ minimum: 1, maximum: 86400 })),
@@ -616,7 +675,7 @@ export default function humminSubagents(pi: ExtensionAPI): void {
 		// Collapsed call row mirrors the shell renderers: padded label, prompt
 		// label + model trimmed to the viewport, and a state suffix.
 		renderCall(args, toolTheme, context) {
-			const model = args?.model?.trim() || "fast";
+			const model = args?.model?.trim() || "default model";
 			const label = toolTheme.fg("toolTitle", toolTheme.bold("Task"));
 			const detail = taskCallDetail(args?.prompt ?? "", model);
 			// No "running" suffix here: renderCall components are not rebuilt when
@@ -674,7 +733,7 @@ export default function humminSubagents(pi: ExtensionAPI): void {
 				kind: "task",
 				prompt: childPrompt,
 				cwd,
-				model: params.model?.trim() || undefined,
+				model: params.model?.trim() || defaultTaskModel(ctx.model),
 				thinking: params.thinking?.trim() as ThinkingLevel | undefined,
 				reviewId: params.reviewId,
 				overrideReason: params.overrideReason,
@@ -694,6 +753,7 @@ export default function humminSubagents(pi: ExtensionAPI): void {
 				model.id,
 				"--thinking",
 				thinking,
+				...childPromptFlags(model, params.tools),
 			]);
 			const job = manager.start({
 				command: argv.command,
@@ -751,6 +811,16 @@ export default function humminSubagents(pi: ExtensionAPI): void {
 				details: { taskId: job.id },
 				isError: job.state !== "running" && job.state !== "completed",
 			};
+		},
+	});
+	pi.registerTool({
+		name: "task_models",
+		label: "Task models",
+		description: "List the model values the task tool accepts right now, and the fleet models that are offline.",
+		promptSnippet: "task_models: list the exact provider/model values for task",
+		parameters: Type.Object({}),
+		async execute(_id, _params, _signal, _update, ctx) {
+			return { content: [{ type: "text", text: describeChildModels(ctx) }], details: {} };
 		},
 	});
 	for (const action of ["status", "cancel"] as const) {
