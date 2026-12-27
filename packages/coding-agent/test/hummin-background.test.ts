@@ -120,7 +120,7 @@ it("prevents a child launch when the requested thinking configuration is unavail
 				undefined,
 				ctx,
 			),
-	).rejects.toThrow(/Unsupported thinking level/);
+	).rejects.toThrow(/does not support thinking "xhigh"\. Supported: off, minimal, low, medium, high\./);
 });
 
 it("does not send completion messages into a replacement session after shutdown", async () => {
